@@ -1,5 +1,7 @@
 export type Phase = "focus" | "shortBreak" | "longBreak";
 
+export type ThemeMode = "light" | "dark" | "system";
+
 export interface Task {
   id: string;
   title: string;
@@ -26,6 +28,7 @@ export interface Settings {
   longBreakEvery: number;
   autoStartNext: boolean;
   soundEnabled: boolean;
+  theme: ThemeMode;
 }
 
 export interface TimerState {
@@ -53,6 +56,7 @@ export const DEFAULT_SETTINGS: Settings = {
   longBreakEvery: 4,
   autoStartNext: false,
   soundEnabled: true,
+  theme: "system",
 };
 
 export const PHASE_LABEL: Record<Phase, string> = {

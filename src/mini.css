@@ -1,0 +1,228 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  color: var(--ink);
+  font-family: "Karla", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+:focus-visible {
+  outline: 2px dashed var(--ink);
+  outline-offset: 2px;
+}
+
+#mini {
+  height: 100%;
+  padding: 8px;
+}
+
+.mini-card {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 7px 10px 6px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 13px 10px 15px 11px / 11px 15px 10px 13px;
+  box-shadow: 0 8px 22px var(--shadow);
+  cursor: grab;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.mini-card:active {
+  cursor: grabbing;
+}
+
+.mini-top {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  padding-right: 16px;
+}
+
+.mini-top > * {
+  pointer-events: none;
+}
+
+.mini-phase {
+  flex: none;
+  font-family: "Caveat", cursive;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--tomato);
+  white-space: nowrap;
+}
+
+.mini-task {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--ink-faint);
+}
+
+.mini-card[data-phase="shortBreak"] .mini-phase,
+.mini-card[data-phase="longBreak"] .mini-phase {
+  color: var(--sea);
+}
+
+.mini-close {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+
+.mini-close:hover {
+  color: var(--tomato);
+  background: var(--paper-sunk);
+}
+
+.mini-close svg {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.mini-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.mini-digits {
+  font-family: "Fredoka", ui-rounded, sans-serif;
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  background: var(--tomato-tint);
+  border-radius: 7px 5px 8px 6px;
+  padding: 1px 7px 3px;
+  transform: rotate(-1deg);
+}
+
+.mini-card[data-phase="shortBreak"] .mini-digits,
+.mini-card[data-phase="longBreak"] .mini-digits {
+  background: var(--sea-tint);
+}
+
+.mini-card[data-status="paused"] .mini-digits {
+  opacity: 0.72;
+}
+
+.mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: 8px 6px 9px 7px;
+  cursor: pointer;
+}
+
+.mini-btn:hover {
+  background: var(--paper-sunk);
+}
+
+.mini-btn.primary {
+  width: 32px;
+  height: 32px;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.mini-btn.primary:hover {
+  background: var(--ink-soft);
+}
+
+.mini-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mini-trail {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-top: auto;
+  overflow: visible;
+  color: var(--tomato);
+}
+
+.mini-card[data-phase="shortBreak"] .mini-trail,
+.mini-card[data-phase="longBreak"] .mini-trail {
+  color: var(--sea);
+}
+
+.mini-trail .track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 3;
+  stroke-linecap: round;
+}
+
+.mini-trail .fill {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--progress, 0) * 100);
+  transition: stroke-dashoffset 0.3s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-card,
+  .mini-trail .fill {
+    transition: none;
+  }
+}

@@ -1,0 +1,44 @@
+/* Shared palette for the main window and the mini timer. */
+:root {
+  color-scheme: light;
+  --paper: #f7f2e8;
+  --paper-raised: #fffdf7;
+  --paper-sunk: #efe8da;
+  --ink: #221d16;
+  --ink-soft: #5c5446;
+  --ink-faint: #8f8574;
+  --line: #d9cfbe;
+  --tomato: #d9483b;
+  --tomato-deep: #a93328;
+  --tomato-tint: #f6e1dc;
+  --sea: #2e7d6a;
+  --sea-tint: #dfede6;
+  --gold: #c99a3c;
+  --gold-tint: #f4e9d3;
+  --desk: #e7dfd0;
+  --shadow: rgba(34, 29, 22, 0.18);
+  --scrim: rgba(34, 29, 22, 0.18);
+  --ease-paper: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Night Sketch: the same desk after dark, lit by one warm lamp. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #211c18;
+  --paper-raised: #2b241e;
+  --paper-sunk: #191512;
+  --ink: #f1e7d8;
+  --ink-soft: #c8bcaa;
+  --ink-faint: #9a8d7c;
+  --line: #4b4137;
+  --tomato: #ef6f5f;
+  --tomato-deep: #f08a7c;
+  --tomato-tint: #3b2420;
+  --sea: #74c7ad;
+  --sea-tint: #20362f;
+  --gold: #e3b662;
+  --gold-tint: #3a2f1b;
+  --desk: #141110;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --scrim: rgba(0, 0, 0, 0.5);
+}

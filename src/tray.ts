@@ -7,6 +7,7 @@ export interface TrayHandlers {
   toggle: () => void;
   reset: () => void;
   show: () => Promise<void>;
+  mini: () => Promise<void>;
   quit: () => Promise<void>;
 }
 
@@ -47,6 +48,11 @@ export async function initTray(handlers: TrayHandlers): Promise<void> {
       action: () => handlers.reset(),
     });
     const separator = await PredefinedMenuItem.new({ item: "Separator" });
+    const miniItem = await MenuItem.new({
+      id: "mini",
+      text: "Mini timer",
+      action: () => void handlers.mini(),
+    });
     const showItem = await MenuItem.new({
       id: "show",
       text: "Show Kelo",
@@ -57,7 +63,9 @@ export async function initTray(handlers: TrayHandlers): Promise<void> {
       text: "Quit Kelo",
       action: () => void handlers.quit(),
     });
-    const menu = await Menu.new({ items: [toggleItem, resetItem, separator, showItem, quitItem] });
+    const menu = await Menu.new({
+      items: [toggleItem, resetItem, separator, miniItem, showItem, quitItem],
+    });
 
     tray = await TrayIcon.new({
       id: "kelo",

@@ -35,7 +35,7 @@ Kelo carries its home on its back. That is the whole philosophy: focus is portab
 
 ## 3. Color
 
-Light paper only in v1. Color strategy: **Restrained** (tinted neutrals + one accent role at a time).
+Two palettes: **Light paper** (default) and **Night Sketch** (dark). The mini timer shares them. Color strategy: **Restrained** (tinted neutrals + one accent role at a time).
 
 | Token | Hex | Role |
 |---|---|---|
@@ -53,6 +53,25 @@ Light paper only in v1. Color strategy: **Restrained** (tinted neutrals + one ac
 | `--sea-tint` | `#DFEDE6` | Break wash |
 | `--gold` | `#C99A3C` | Completion/celebration |
 | `--gold-tint` | `#F4E9D3` | Celebration wash |
+
+**Night Sketch** is the same desk after dark: ink-washed paper, warm off-white strokes, the same accent roles. It is a second palette, not an inverted filter.
+
+| Token | Hex | Role |
+|---|---|---|
+| `--paper` | `#211C18` | App ground |
+| `--paper-raised` | `#2B241E` | Cards, inputs, sheets |
+| `--paper-sunk` | `#191512` | Pressed states, wells |
+| `--ink` | `#F1E7D8` | Primary text, strokes |
+| `--ink-soft` | `#C8BCAA` | Secondary text |
+| `--ink-faint` | `#9A8D7C` | Disabled, captions |
+| `--line` | `#4B4137` | Hairlines, dividers |
+| `--tomato` | `#EF6F5F` | Focus phase (shell), primary accent |
+| `--tomato-deep` | `#F08A7C` | Pressed focus, stamp text |
+| `--tomato-tint` | `#3B2420` | Focus wash |
+| `--sea` | `#74C7AD` | Break phase (shell), break accent |
+| `--sea-tint` | `#20362F` | Break wash |
+| `--gold` | `#E3B662` | Completion/celebration |
+| `--gold-tint` | `#3A2F1B` | Celebration wash |
 
 **Rules**
 
@@ -215,7 +234,17 @@ Dashed border tag above the list: `▸ <title> · <done>/<estimate>`; click cycl
 Seven tiny columns: day initial (caption), bar height ∝ focused minutes (max 56 px), tomato dot for today. All-time: rotated stamp `N shells all time` in `--tomato-deep` on `--gold-tint`.
 
 ### Settings sheet
-Full-height paper sheet with ink border on the left edge. Sections: *Timer*, *Behavior*, *Sound*, *Data*. Steppers (`− 25 +`) with hand-drawn buttons; toggles as drawn checkboxes. Footer: "Reset to defaults" in Caveat underlined.
+Full-height paper sheet with ink border on the left edge. Sections: *Timer*, *Behavior*, *Appearance*, *Desktop*, *Data*. Steppers (`− 25 +`) with hand-drawn buttons; toggles as drawn checkboxes. Footer: "Reset to defaults" in Caveat underlined.
+
+### Mini timer
+A 260 × 112 frameless, transparent, always-on-top card. It is the same paper note as the main window, not a widget skin: ink border, wobbly radius, phase-colored wash behind the digits.
+
+- Header: phase label (Karla 700) + truncated active task; × hides the card.
+- Middle: 32 px Fredoka digits + three 30 px icon buttons (32 px primary).
+- Footer: the same wobbly progress trail as the main timer, 6 px tall.
+- Dragging anywhere on the paper moves the window; the position is remembered and clamped to the nearest monitor. Default position is the top-right corner with a 24 px inset.
+- The card follows the main window's theme (Light or Night Sketch) and its timer state; it never owns the timer.
+- Under reduced motion, the trail updates without interpolation and no ambient animation runs.
 
 ### Toast
 Small paper note, rotated 1°, bottom-center, ink border, 3 s lifetime. Used for denied notifications and task undo.
@@ -226,12 +255,12 @@ Hand-drawn 24 × 24 inline SVGs, stroke 1.5, round caps: gear, plus, check, tras
 
 ## 11. Accessibility
 
-- Contrast: `--ink` on `--paper` ≈ 13:1; `--ink-soft` ≈ 6:1; accents only at ≥ 18 px bold or as non-text indicators.
+- Contrast: `--ink` on `--paper` ≈ 13:1 (≈ 12:1 in Night Sketch); `--ink-soft` ≈ 6:1; accents only at ≥ 18 px bold or as non-text indicators. The Night Sketch palette keeps the same contrast targets on its warm dark ground.
 - All interactive elements reachable by Tab; visible dashed focus ring.
-- Keyboard map: `Space` start/pause · `R` reset · `S` skip · `Esc` closes settings.
+- Keyboard map: `Space` start/pause · `R` reset · `S` skip · `Esc` closes settings (or hides the mini timer when it has focus).
 - Live region (`aria-live="polite"`) announces phase changes ("Break time. 5 minutes.").
 - Mascot `aria-hidden`; meaning is always duplicated in text.
-- Minimum target 32 × 32 px.
+- Minimum target 32 × 32 px in the main window; the mini card uses a compact 24–32 px scale to fit its 260 × 112 footprint.
 - Reduced motion honored globally.
 - Browser surfaces are themed from the palette, never left at defaults: text selection (`--tomato-tint`), caret (`--tomato`), scrollbar (paper track, ink thumb), and the dashed focus ring.
 - Timer digits are text, not canvas, so screen readers can read remaining time on demand (aria-live off for the per-second tick; announce at phase change and at 1 minute remaining).
@@ -270,7 +299,7 @@ Tone rules: sentence case, no emoji in UI, no shaming ("You haven't focused yet"
 | D1 | App named after the mascot (Kelo) | Mascot-first identity, like Otto; memorable and ownable |
 | D2 | Hermit crab in a tomato shell | Combines the Pomodoro symbol (tomato) with a creature whose nature maps to focus/rest/growth |
 | D3 | Sketchbook Ink style, light paper | Warm, personal, distinct from generic minimal timers; hand-drawn mascot gets a coherent home |
-| D4 | Light theme only in v1 | Dark hand-drawn ink is a separate design problem; deferred to v2 |
+| D4 | Light paper is the v1 palette | Warm, personal, distinct from generic minimal timers; Night Sketch arrives later as a second palette (D15) |
 | D5 | Cycle dots are shells | The mascot's logic bleeds into the interface |
 | D6 | Shell color encodes phase | State legibility without flooding the UI with color |
 | D7 | English UI in v1, i18n-ready | Universal default; Indonesian is the first candidate locale |
@@ -281,3 +310,5 @@ Tone rules: sentence case, no emoji in UI, no shaming ("You haven't focused yet"
 | D12 | Timer state persisted across restarts | Closing the window should not throw away a running pomodoro; the absolute end time keeps the countdown honest while the app is closed |
 | D13 | Dedicated simplified tray icon | The full crab illustration turns to mud at 16 px; a standalone tomato shell with a thicker spiral still reads in the notification area |
 | D14 | Close hides to tray, quit is explicit | The timer is meant to run all day; the window is a view, not the app. Pending writes flush on hide and on quit |
+| D15 | Night Sketch is a real second palette, not an inverted filter | Warm ink-washed paper (`#211C18`), off-white strokes, same accent roles; the desk stays hand-made after dark |
+| D16 | Mini timer is a separate always-on-top window | A 260 × 112 frameless card keeps the countdown glanceable while the main window is hidden; it follows the main theme, never owns the timer, and remembers its position |

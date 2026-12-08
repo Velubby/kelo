@@ -7,6 +7,17 @@ Kelo the hermit crab, lives in a tomato shell and mirrors the timer state.
 
 Built with **Tauri 2 + Vite + vanilla TypeScript**.
 
+## What's inside
+
+- Pomodoro cycle with configurable focus / short break / long break durations and long-break cadence.
+- Kelo, a hand-drawn hermit crab whose pose and shell color mirror the timer state.
+- Task list with pomodoro estimates; the active task follows the timer.
+- Honest stats: today, last 7 days, all-time.
+- System tray with start/pause, reset, mini timer, show, and quit.
+- Always-on-top mini timer window that keeps the countdown visible while the main window is hidden.
+- Light paper and **Night Sketch** dark themes, or follow the system.
+- Global `Ctrl+Shift+P` shortcut, close-to-tray, and restart-safe timer state.
+
 ## Docs
 
 - [PRD.md](./PRD.md) - product requirements, features, acceptance criteria
@@ -46,22 +57,33 @@ request, plus `cargo check` for the Tauri crate.
 
 ```
 ├─ index.html
+├─ mini.html          # mini timer entry page
+├─ public/
+│  ├─ tray.png
+│  └─ theme-boot.js   # pre-paint theme selection
 ├─ src/
-│  ├─ main.ts        # wiring + rendering
-│  ├─ timer.ts       # timestamp-based phase state machine
-│  ├─ tray.ts        # system tray icon, menu and tooltip
-│  ├─ store.ts       # tauri-plugin-store wrapper (localStorage fallback)
-│  ├─ stats.ts       # today / 7-day / all-time derivations
-│  ├─ alerts.ts      # Web Audio chime + OS notifications
-│  ├─ mascot.ts      # Kelo SVG
+│  ├─ main.ts         # wiring + rendering
+│  ├─ mini.ts         # mini timer UI and commands
+│  ├─ mini-contract.ts # mini event names + payload types
+│  ├─ timer.ts        # timestamp-based phase state machine
+│  ├─ tray.ts         # system tray icon, menu and tooltip
+│  ├─ store.ts        # tauri-plugin-store wrapper (localStorage fallback)
+│  ├─ stats.ts        # today / 7-day / all-time derivations
+│  ├─ alerts.ts       # Web Audio chime + OS notifications
+│  ├─ theme.ts        # Light / Night / System resolution
+│  ├─ tokens.css      # shared Light + Night Sketch palette
+│  ├─ mini.css        # mini timer layout
+│  ├─ mascot.ts       # Kelo SVG
 │  ├─ types.ts
 │  └─ styles.css
 ├─ src-tauri/
-│  ├─ src/lib.rs     # Tauri builder + plugins
+│  ├─ src/lib.rs      # Tauri builder + plugins
 │  ├─ src/main.rs
 │  ├─ Cargo.toml
 │  ├─ tauri.conf.json
-│  └─ capabilities/default.json
+│  └─ capabilities/
+│     ├─ default.json # main window permissions
+│     └─ mini.json    # mini window permissions
 └─ design/
    └─ style-exploration.html
 ```
@@ -77,10 +99,20 @@ app icon so it still reads at 16 px.
 | `Ctrl+Shift+P` | Start / pause globally, even when Kelo is hidden |
 | `R` | Reset current phase (abandons a running focus session) |
 | `S` | Skip phase |
-| `Esc` | Close settings |
+| `Esc` | Close settings, or hide the mini timer when it has focus |
 
-Closing the window hides Kelo to the system tray; the timer keeps running.
-Use the tray menu to start, pause, reset, reopen, or quit.
+Closing the main window hides Kelo to the system tray; the timer keeps running.
+Use the tray menu to start, pause, reset, open the mini timer, show Kelo, or
+quit.
+
+## Mini timer and themes
+
+Open the mini timer from Settings → Desktop or the tray. It is a small
+always-on-top card: drag it anywhere, use its controls without opening the main
+window, and press × or `Esc` to hide it. Kelo remembers its position.
+
+Settings → Appearance switches between Light, Night (Night Sketch), and System.
+Both windows repaint immediately and the choice persists.
 
 ## Notes
 
@@ -88,4 +120,5 @@ Use the tray menu to start, pause, reset, reopen, or quit.
 - Pending writes are flushed before the window closes, so a quick close still keeps the last state.
 - If the store cannot be read, Kelo starts on defaults and says so instead of overwriting the file.
 - Only completed focus sessions count toward stats.
+- The theme choice and mini timer position are stored locally; System follows the OS preference.
 - UI copy is English in v1, structured for localization.

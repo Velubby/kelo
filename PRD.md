@@ -47,7 +47,7 @@ Kelo's answer: a real desktop window, one-click start, a calm sketchbook surface
 - Accounts, teams, or sharing
 - Background/ambient sounds
 - Calendar or todo-app integrations
-- Themes beyond the light paper theme (dark theme is a v2 candidate)
+- Themes beyond the Light / Night / System choices (custom palettes are out of scope)
 - Gamification beyond the mascot's shell-upgrade gag
 
 ## 4. Target users
@@ -171,30 +171,39 @@ Lightweight, session-scoped tasks.
 - F6.3 Reset to defaults.
 - F6.4 All settings persist.
 - F6.5 Changing a duration while a phase runs does not retime the running phase; it applies from the next phase. (Running phase can be reset to apply.)
+- F6.6 Theme: Light, Night, or System. The choice applies to the main window and the mini timer and persists.
 
 **Acceptance criteria**
 
 - [ ] Every setting survives a restart.
 - [ ] Invalid values (0, negative, absurd) are clamped.
 - [ ] Reset restores 25/5/15/every 4.
+- [ ] Switching Light / Night / System repaints both windows immediately and survives a restart.
 
 ### F7 — Desktop integration
 
 **Requirements**
 
 - F7.1 A system tray icon shows Kelo; its tooltip mirrors the timer (`Kelo · 24:31 · Focus`).
-- F7.2 The tray menu offers Start/Pause/Resume, Reset, Show Kelo, and Quit.
+- F7.2 The tray menu offers Start/Pause/Resume, Reset, Mini timer, Show Kelo, and Quit.
 - F7.3 Closing the window hides Kelo to the tray and the timer keeps running; quitting is explicit from the tray menu.
 - F7.4 `Ctrl+Shift+P` toggles start/pause globally, even when the window is hidden or another app has focus.
 - F7.5 Launching a second instance focuses the existing window instead of starting another process.
 - F7.6 Quitting flushes pending writes before the process exits.
+- F7.7 A mini timer window can be opened from Settings or the tray. It is small, frameless, always-on-top, and remembers its screen position.
+- F7.8 The mini timer shows phase, time, active task, and progress; it offers start/pause, reset, open-main, and hide.
+- F7.9 The mini timer stays in sync with the main window and tray. Closing the main window leaves the mini timer and the countdown running.
+- F7.10 Quit exits the process even when the mini timer is open; pending writes are flushed first.
 
 **Acceptance criteria**
 
 - [ ] Closing the window leaves the process alive, the tray icon visible, and the timer counting.
-- [ ] The tray menu can start, pause, reset, show, and quit without opening the window.
+- [ ] The tray menu can start, pause, reset, open the mini timer, show, and quit without opening the window.
 - [ ] `Ctrl+Shift+P` starts and pauses while another application has focus.
 - [ ] Tray → Quit exits the process and the latest timer state survives a relaunch.
+- [ ] The mini timer stays above other windows, can be dragged, and reopens at its last position.
+- [ ] Mini controls update the main window and tray immediately; the countdown keeps running while the main window is hidden.
+- [ ] Tray → Quit exits with the mini timer open, and the latest state survives a relaunch.
 
 ## 7. Core UX flows
 
@@ -302,14 +311,21 @@ src-tauri/         # Tauri shell, plugins, capabilities
 
 State: a single app store object with a tiny pub/sub; views re-render from state. No framework.
 
-## 11. Roadmap (post-v1)
+## 11. Roadmap
 
-- Dark "night sketch" theme
-- Tray icon + mini timer
-- Global shortcut
-- Website blocker during focus
-- Mobile companion with sync
-- Additional sounds / ambient options
+Delivered in Tier 3:
+
+- [x] Dark "night sketch" theme
+- [x] Tray icon + mini timer window
+- [x] Global shortcut
+
+Next:
+
+- [ ] Per-task stats and a monthly focus heatmap
+- [ ] Installer and signed updater
+- [ ] Website blocker during focus
+- [ ] Mobile companion with sync
+- [ ] Additional sounds / ambient options
 
 ## 12. Success criteria for v1
 

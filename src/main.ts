@@ -3,6 +3,7 @@ import "@fontsource/karla/latin-700.css";
 import "@fontsource/fredoka/latin-600.css";
 import "@fontsource/caveat/latin-400.css";
 import "@fontsource/caveat/latin-600.css";
+import "./tokens.css";
 import "./styles.css";
 
 import {
@@ -17,11 +18,32 @@ import {
 import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
 import { keloSvg } from "./mascot";
 import { chime, ensureNotificationPermission, notify, primeAudio } from "./alerts";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  availableMonitors,
+  currentMonitor,
+  getCurrentWindow,
+  PhysicalPosition,
+} from "@tauri-apps/api/window";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { emit, listen } from "@tauri-apps/api/event";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
 import { initTray, updateTray } from "./tray";
 import { allTimeStats, todayStats, weekStats } from "./stats";
-import { DEFAULT_SETTINGS, PHASE_LABEL, PHASE_NOTE, type Phase, type Task } from "./types";
+import { resolveTheme } from "./theme";
+import {
+  MINI_COMMAND_EVENT,
+  MINI_STATE_EVENT,
+  type MiniCommand,
+  type MiniState,
+} from "./mini-contract";
+import {
+  DEFAULT_SETTINGS,
+  PHASE_LABEL,
+  PHASE_NOTE,
+  type Phase,
+  type Task,
+  type ThemeMode,
+} from "./types";
 
 /* ── drawn pieces ─────────────────────────────────────── */
 
@@ -125,6 +147,11 @@ let minuteAnnounced = false;
 let quitting = false;
 let hasHiddenOnce = false;
 
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+let themeMode: ThemeMode = "system";
+let miniWindow: WebviewWindow | null = null;
+let lastMiniKey = "";
+
 type NumericSetting = "focusMin" | "shortBreakMin" | "longBreakMin" | "longBreakEvery";
 
 const SETTING_META: {
@@ -140,6 +167,12 @@ const SETTING_META: {
   { key: "longBreakEvery", label: "Long break every", min: 2, max: 8, step: 1 },
 ];
 
+const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
+  { mode: "light", label: "Light" },
+  { mode: "dark", label: "Night" },
+  { mode: "system", label: "System" },
+];
+
 /* ── boot ────────────────────────────────────────────── */
 
 async function boot(): Promise<void> {
@@ -149,6 +182,12 @@ async function boot(): Promise<void> {
     // Last line of defense: a bad store must not leave the user with a blank window.
     console.error("Boot: could not initialize the store.", err);
   }
+
+  applyThemeMode(getData().settings.theme);
+  systemDark.addEventListener("change", () => {
+    if (themeMode === "system") applyThemeMode("system");
+  });
+
   document.getElementById("app")!.innerHTML = appTemplate();
 
   engine = new TimerEngine(getData().settings, {
@@ -177,6 +216,7 @@ async function boot(): Promise<void> {
       },
       reset: () => engine.reset(),
       show: showKelo,
+      mini: openMini,
       quit: quitKelo,
     }).then(() => {
       if (latest) syncTray(latest);
@@ -197,9 +237,11 @@ async function boot(): Promise<void> {
     renderTasks();
     renderStats();
     renderSettings();
+    if (latest) syncMini(latest);
   });
 
   wireDesktop();
+  void restoreMiniIfOpen();
 
   if (storeLoadFailed()) {
     showToast("Couldn't read your saved data - starting fresh.");
@@ -245,6 +287,7 @@ function wireDesktop(): void {
     .catch((err) => console.error("Could not register the close handler:", err));
 
   void registerGlobalShortcut();
+  void wireMiniEvents();
 }
 
 async function showKelo(): Promise<void> {
@@ -256,6 +299,12 @@ async function showKelo(): Promise<void> {
 
 async function quitKelo(): Promise<void> {
   quitting = true;
+  // The mini window is a second top-level window. Destroy it first so closing
+  // the main window still ends the process instead of leaving a stray timer.
+  if (miniWindow) {
+    await miniWindow.destroy().catch(() => {});
+    miniWindow = null;
+  }
   await getCurrentWindow().close();
 }
 
@@ -273,6 +322,203 @@ async function registerGlobalShortcut(): Promise<void> {
   } catch (err) {
     console.error("Could not register Ctrl+Shift+P:", err);
     showToast("Ctrl+Shift+P is already in use by another app.");
+  }
+}
+
+/* ── theme ───────────────────────────────────────────── */
+
+function applyThemeMode(mode: ThemeMode): void {
+  themeMode = mode;
+  const resolved = resolveTheme(mode, systemDark.matches);
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.style.colorScheme = resolved;
+  try {
+    localStorage.setItem("kelo:theme", resolved);
+  } catch {
+    // Storage can be unavailable; the in-memory theme still applies.
+  }
+
+  if (isTauri()) {
+    void getCurrentWindow()
+      .setTheme(resolved)
+      .catch(() => {});
+    if (miniWindow) void miniWindow.setTheme(resolved).catch(() => {});
+  }
+
+  if (latest) syncMini(latest, true);
+}
+
+/* ── mini timer ──────────────────────────────────────── */
+
+async function wireMiniEvents(): Promise<void> {
+  try {
+    await listen<MiniCommand>(MINI_COMMAND_EVENT, (event) => {
+      switch (event.payload) {
+        case "ready":
+          if (latest) syncMini(latest, true);
+          break;
+        case "toggle":
+          primeAudio();
+          void ensureNotificationPermission();
+          engine.toggle();
+          break;
+        case "reset":
+          engine.reset();
+          break;
+        case "show-main":
+          void showMainFromMini();
+          break;
+      }
+    });
+  } catch (err) {
+    console.error("Could not listen for mini timer commands:", err);
+  }
+}
+
+async function showMainFromMini(): Promise<void> {
+  await showKelo();
+  if (miniWindow) await miniWindow.hide().catch(() => {});
+}
+
+function syncMini(snap: TimerSnapshot, force = false): void {
+  if (!isTauri()) return;
+  const d = getData();
+  const active = d.tasks.find((t) => t.id === d.activeTaskId && !t.done);
+  const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const state: MiniState = {
+    phase: snap.phase,
+    status: snap.status,
+    remainingMs: snap.remainingMs,
+    totalMs: snap.totalMs,
+    completedInSet: snap.completedInSet,
+    longBreakEvery: d.settings.longBreakEvery,
+    theme,
+    taskTitle: active?.title ?? null,
+  };
+  const key = [
+    formatTime(state.remainingMs),
+    state.phase,
+    state.status,
+    state.theme,
+    state.taskTitle ?? "",
+    state.completedInSet,
+    state.longBreakEvery,
+  ].join("|");
+  if (!force && key === lastMiniKey) return;
+  lastMiniKey = key;
+  void emit(MINI_STATE_EVENT, state).catch(() => {});
+}
+
+async function openMini(): Promise<void> {
+  if (!isTauri()) return;
+
+  try {
+    if (!miniWindow) miniWindow = await WebviewWindow.getByLabel("mini");
+    if (miniWindow) {
+      await miniWindow.show();
+      if (latest) syncMini(latest, true);
+      return;
+    }
+
+    const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    const win = new WebviewWindow("mini", {
+      url: "mini.html",
+      title: "Kelo mini timer",
+      width: 260,
+      height: 112,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      decorations: false,
+      transparent: true,
+      shadow: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      focus: false,
+      visible: false,
+      noRedirectionBitmap: true,
+      theme,
+    });
+    miniWindow = win;
+
+    win.once("tauri://created", () => {
+      void placeMini(win);
+    });
+    win.once("tauri://error", (event) => {
+      console.error("Could not create the mini timer:", event);
+      miniWindow = null;
+      showToast("Could not open the mini timer.");
+    });
+  } catch (err) {
+    console.error("Could not open the mini timer:", err);
+    showToast("Could not open the mini timer.");
+  }
+}
+
+async function placeMini(win: WebviewWindow): Promise<void> {
+  try {
+    const size = await win.outerSize();
+    const monitors = await availableMonitors();
+    const current = await currentMonitor();
+    const saved = readMiniPosition();
+    const monitor =
+      (saved &&
+        monitors.find(
+          (m) =>
+            saved.x >= m.position.x &&
+            saved.x < m.position.x + m.size.width &&
+            saved.y >= m.position.y &&
+            saved.y < m.position.y + m.size.height,
+        )) ||
+      current ||
+      monitors[0];
+
+    if (monitor) {
+      const minX = monitor.position.x;
+      const minY = monitor.position.y;
+      const maxX = monitor.position.x + monitor.size.width - size.width;
+      const maxY = monitor.position.y + monitor.size.height - size.height;
+      const x = saved ? Math.min(Math.max(saved.x, minX), maxX) : maxX - 24;
+      const y = saved ? Math.min(Math.max(saved.y, minY), maxY) : minY + 24;
+      await win.setPosition(new PhysicalPosition(Math.round(x), Math.round(y)));
+    }
+
+    await win.show();
+    if (latest) syncMini(latest, true);
+  } catch (err) {
+    console.error("Could not place the mini timer:", err);
+    await win.show().catch(() => {});
+  }
+}
+
+function readMiniPosition(): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem("kelo:mini-pos");
+    if (!raw) return null;
+    const value = JSON.parse(raw) as { x?: unknown; y?: unknown };
+    if (
+      typeof value.x === "number" &&
+      typeof value.y === "number" &&
+      Number.isFinite(value.x) &&
+      Number.isFinite(value.y)
+    ) {
+      return { x: value.x, y: value.y };
+    }
+  } catch {
+    // A corrupt position should not stop the mini timer from opening.
+  }
+  return null;
+}
+
+async function restoreMiniIfOpen(): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    const existing = await WebviewWindow.getByLabel("mini");
+    if (!existing) return;
+    miniWindow = existing;
+    if (latest) syncMini(latest, true);
+  } catch (err) {
+    console.error("Could not find the mini timer window:", err);
   }
 }
 
@@ -328,6 +574,7 @@ function renderTimer(snap: TimerSnapshot): void {
   }
 
   syncTray(snap);
+  syncMini(snap);
 
   if (snap.phase !== lastA11yPhase) {
     lastA11yPhase = snap.phase;
@@ -550,9 +797,21 @@ function renderSettings(): void {
       <span>Sound</span>
       <input type="checkbox" data-toggle="soundEnabled" ${settings.soundEnabled ? "checked" : ""}>
     </label>
+    <h3>Appearance</h3>
+    <div class="theme-picker" role="group" aria-label="Theme">
+      ${THEME_OPTIONS.map(
+        (option) => `
+        <button type="button" class="theme-choice" data-theme-mode="${option.mode}"
+          aria-pressed="${settings.theme === option.mode}">${option.label}</button>`,
+      ).join("")}
+    </div>
     <h3>Desktop</h3>
     <div class="setting-row"><span>Global shortcut</span><output>Ctrl+Shift+P</output></div>
-    <p class="setting-note">Closing the window keeps Kelo in the system tray. Right-click the shell icon to quit.</p>
+    <div class="setting-row">
+      <span>Mini timer</span>
+      <button type="button" class="data-btn" data-action="mini">Show mini timer</button>
+    </div>
+    <p class="setting-note">The mini timer is a small always-on-top card. Drag it anywhere; its × hides it. Closing the main window keeps Kelo in the system tray. Right-click the shell icon to quit.</p>
     <h3>Data</h3>
     <div class="setting-row"><span>Completed focus sessions</span><output>${focusSessions}</output></div>
     <div class="setting-row"><span>Tasks</span><output>${d.tasks.length}</output></div>
@@ -625,6 +884,7 @@ function handleClearClick(btn: HTMLButtonElement): void {
   });
   engine.applySettings(getData().settings);
   engine.discard();
+  applyThemeMode(getData().settings.theme);
   closeSettings();
   showToast("All data cleared.");
 }
@@ -741,6 +1001,15 @@ function wireEvents(): void {
 
   document.getElementById("settingsBody")!.addEventListener("click", (e) => {
     const target = e.target as HTMLElement;
+    const themeBtn = target.closest<HTMLButtonElement>("[data-theme-mode]");
+    if (themeBtn) {
+      const mode = themeBtn.dataset.themeMode as ThemeMode;
+      update((d) => {
+        d.settings.theme = mode;
+      });
+      applyThemeMode(mode);
+      return;
+    }
     const btn = target.closest<HTMLButtonElement>("[data-setting]");
     if (btn) {
       const meta = SETTING_META.find((m) => m.key === btn.dataset.setting);
@@ -751,6 +1020,7 @@ function wireEvents(): void {
     if (!action) return;
     if (action.dataset.action === "export") void exportData();
     if (action.dataset.action === "clear") handleClearClick(action);
+    if (action.dataset.action === "mini") void openMini();
   });
 
   document.getElementById("settingsBody")!.addEventListener("change", (e) => {
@@ -764,6 +1034,7 @@ function wireEvents(): void {
       d.settings = { ...DEFAULT_SETTINGS };
     });
     engine.applySettings(getData().settings);
+    applyThemeMode(getData().settings.theme);
   });
 
   document.addEventListener("keydown", (e) => {

@@ -26,11 +26,11 @@ A desktop-native, account-free focus companion whose mascot makes timer state le
 
 ## Operating Context
 
-Daily desktop use (Windows first, cross-platform by nature), alongside real work. One small window, glanced at rather than stared at. Fully local and offline: no accounts, sync, or telemetry. Detailed requirements live in [PRD.md](./PRD.md).
+Daily desktop use (Windows first, cross-platform by nature), alongside real work. The main window is glanced at rather than stared at, with an optional always-on-top mini timer for the corner of the screen. Fully local and offline: no accounts, sync, or telemetry. Detailed requirements live in [PRD.md](./PRD.md).
 
 ## Capabilities and Constraints
 
-v1: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray; seven mascot states; task list with pomodoro estimates; today / 7-day / all-time stats; chime + OS notification; settings. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), light theme only in v1. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations; dark theme is a v2 candidate.
+v1 + Tier 3 desktop: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray, an always-on-top mini timer window, and Light / Night Sketch / System themes; seven mascot states; task list with pomodoro estimates; today / 7-day / all-time stats; chime + OS notification; settings. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), fully local. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations, custom palettes.
 
 ## Brand Commitments
 
@@ -38,7 +38,7 @@ v1: configurable focus / short break / long break durations (defaults 25/5/15, l
 - Mascot: Kelo, a hermit crab living in a tomato shell.
 - Tagline: *Focus, one shell at a time.*
 - Voice: warm, patient, curious, a little goofy; short, gentle, never nagging.
-- Visual identity pinned by the user to **Sketchbook Ink** on light paper (recorded in DESIGN.md).
+- Visual identity pinned by the user to **Sketchbook Ink**: light paper for day and **Night Sketch** for dark, both in the Zine Shelf register (recorded in DESIGN.md).
 
 ## Evidence on Hand
 
@@ -54,4 +54,4 @@ No external evidence exists yet: no customers, testimonials, benchmarks, or pric
 
 ## Accessibility & Inclusion
 
-Full keyboard operation with visible focus, reduced-motion support, live-region phase announcements, and ADHD-friendly low-friction flows. Ink-on-paper contrast is maintained for all text.
+Full keyboard operation with visible focus, reduced-motion support, live-region phase announcements, and ADHD-friendly low-friction flows. Ink-on-paper contrast is maintained for all text in both Light and Night Sketch.
