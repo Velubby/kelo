@@ -37,8 +37,8 @@ jobs:
           tagName: v__VERSION__
           releaseName: "Kelo v__VERSION__"
           releaseBody: |
-            Download the installer below. Existing installs update in place from Settings → Updates.
+            Download the installer below. Existing installs update in place from Settings > Updates.
           releaseDraft: true
           prerelease: false
-          uploadUpdaterJson: true
+          includeUpdaterJson: true
           updaterJsonPreferNsis: true

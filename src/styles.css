@@ -1128,6 +1128,13 @@ input {
   gap: 8px;
 }
 
+.setting-name {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  cursor: pointer;
+}
+
 .sound-test {
   min-height: 32px;
   padding: 0 12px;

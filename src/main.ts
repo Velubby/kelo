@@ -908,11 +908,11 @@ function renderSettings(): void {
       <input type="checkbox" data-toggle="autoStartNext" ${settings.autoStartNext ? "checked" : ""}>
     </label>
     <div class="setting-row">
-      <span>Sound</span>
+      <label class="setting-name" for="soundToggle">Sound</label>
       <div class="setting-actions">
         <button type="button" class="sound-test" data-action="test-sound">Test</button>
         <label class="checkbox-hit">
-          <input type="checkbox" data-toggle="soundEnabled" aria-label="Sound enabled" ${settings.soundEnabled ? "checked" : ""}>
+          <input id="soundToggle" type="checkbox" data-toggle="soundEnabled" ${settings.soundEnabled ? "checked" : ""}>
         </label>
       </div>
     </div>
