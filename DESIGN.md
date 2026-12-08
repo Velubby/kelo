@@ -279,3 +279,5 @@ Tone rules: sentence case, no emoji in UI, no shaming ("You haven't focused yet"
 | D10 | Long-break pose redrawn as its own composition | The first transform-based version read as a squashed crab with a floating leaf; the dedicated sunbathing scene matches the description and the state |
 | D11 | Progress trail under the timer | Gives the running session a felt sense of progress without adding a ring or a chart; phase-colored so it doubles as state |
 | D12 | Timer state persisted across restarts | Closing the window should not throw away a running pomodoro; the absolute end time keeps the countdown honest while the app is closed |
+| D13 | Dedicated simplified tray icon | The full crab illustration turns to mud at 16 px; a standalone tomato shell with a thicker spiral still reads in the notification area |
+| D14 | Close hides to tray, quit is explicit | The timer is meant to run all day; the window is a view, not the app. Pending writes flush on hide and on quit |

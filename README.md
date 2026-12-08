@@ -49,6 +49,7 @@ request, plus `cargo check` for the Tauri crate.
 ├─ src/
 │  ├─ main.ts        # wiring + rendering
 │  ├─ timer.ts       # timestamp-based phase state machine
+│  ├─ tray.ts        # system tray icon, menu and tooltip
 │  ├─ store.ts       # tauri-plugin-store wrapper (localStorage fallback)
 │  ├─ stats.ts       # today / 7-day / all-time derivations
 │  ├─ alerts.ts      # Web Audio chime + OS notifications
@@ -65,14 +66,21 @@ request, plus `cargo check` for the Tauri crate.
    └─ style-exploration.html
 ```
 
+The tray icon lives in `public/tray.png`; it is deliberately simpler than the
+app icon so it still reads at 16 px.
+
 ## Shortcuts
 
 | Key | Action |
 |---|---|
-| `Space` | Start / pause |
+| `Space` | Start / pause in the app |
+| `Ctrl+Shift+P` | Start / pause globally, even when Kelo is hidden |
 | `R` | Reset current phase (abandons a running focus session) |
 | `S` | Skip phase |
 | `Esc` | Close settings |
+
+Closing the window hides Kelo to the system tray; the timer keeps running.
+Use the tray menu to start, pause, reset, reopen, or quit.
 
 ## Notes
 

@@ -18,6 +18,8 @@ import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
 import { keloSvg } from "./mascot";
 import { chime, ensureNotificationPermission, notify, primeAudio } from "./alerts";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
+import { initTray, updateTray } from "./tray";
 import { allTimeStats, todayStats, weekStats } from "./stats";
 import { DEFAULT_SETTINGS, PHASE_LABEL, PHASE_NOTE, type Phase, type Task } from "./types";
 
@@ -120,6 +122,8 @@ let toastTimer: number | undefined;
 let lastNativeTitle = "";
 let lastA11yPhase: Phase | null = null;
 let minuteAnnounced = false;
+let quitting = false;
+let hasHiddenOnce = false;
 
 type NumericSetting = "focusMin" | "shortBreakMin" | "longBreakMin" | "longBreakEvery";
 
@@ -164,6 +168,21 @@ async function boot(): Promise<void> {
 
   wireEvents();
 
+  if (isTauri()) {
+    void initTray({
+      toggle: () => {
+        primeAudio();
+        void ensureNotificationPermission();
+        engine.toggle();
+      },
+      reset: () => engine.reset(),
+      show: showKelo,
+      quit: quitKelo,
+    }).then(() => {
+      if (latest) syncTray(latest);
+    });
+  }
+
   const saved = getData().timer;
   if (saved) engine.restore(saved);
   latest = engine.snapshot();
@@ -180,7 +199,7 @@ async function boot(): Promise<void> {
     renderSettings();
   });
 
-  wireCloseFlush();
+  wireDesktop();
 
   if (storeLoadFailed()) {
     showToast("Couldn't read your saved data - starting fresh.");
@@ -190,10 +209,10 @@ async function boot(): Promise<void> {
 }
 
 /**
- * The store writes are debounced, so hold the window open just long enough to
- * flush the pending write before the webview is torn down.
+ * Close hides to the tray so the timer keeps running; quit flushes and destroys.
+ * Store writes are debounced, so both paths wait for a flush first.
  */
-function wireCloseFlush(): void {
+function wireDesktop(): void {
   if (!isTauri()) {
     window.addEventListener("beforeunload", () => void flushSave());
     return;
@@ -205,11 +224,56 @@ function wireCloseFlush(): void {
       event.preventDefault();
       try {
         await flushSave();
-      } finally {
-        await win.destroy().catch((err) => console.error("Could not close the window:", err));
+      } catch (err) {
+        console.error("Could not flush data before closing:", err);
+      }
+
+      if (quitting) {
+        await win.destroy().catch((err) => console.error("Could not quit:", err));
+        return;
+      }
+
+      await win.hide().catch((err) => console.error("Could not hide the window:", err));
+      if (!hasHiddenOnce) {
+        hasHiddenOnce = true;
+        void notify(
+          "Kelo is still running",
+          "The timer keeps going in the system tray. Right-click the shell to quit.",
+        );
       }
     })
     .catch((err) => console.error("Could not register the close handler:", err));
+
+  void registerGlobalShortcut();
+}
+
+async function showKelo(): Promise<void> {
+  const win = getCurrentWindow();
+  await win.show();
+  await win.unminimize();
+  await win.setFocus();
+}
+
+async function quitKelo(): Promise<void> {
+  quitting = true;
+  await getCurrentWindow().close();
+}
+
+async function registerGlobalShortcut(): Promise<void> {
+  try {
+    // A dev page reload leaves the old native registration pointing at a dead
+    // handler; clearing first keeps exactly one live shortcut.
+    await unregisterAll();
+    await register("Ctrl+Shift+P", (event) => {
+      if (event.state !== "Pressed") return;
+      primeAudio();
+      void ensureNotificationPermission();
+      engine.toggle();
+    });
+  } catch (err) {
+    console.error("Could not register Ctrl+Shift+P:", err);
+    showToast("Ctrl+Shift+P is already in use by another app.");
+  }
 }
 
 /* ── timer & mascot rendering ─────────────────────────── */
@@ -219,6 +283,14 @@ function formatTime(ms: number): string {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function syncTray(snap: TimerSnapshot): void {
+  updateTray({
+    status: snap.status,
+    time: formatTime(snap.remainingMs),
+    phase: PHASE_LABEL[snap.phase],
+  });
 }
 
 function renderTimer(snap: TimerSnapshot): void {
@@ -254,6 +326,8 @@ function renderTimer(snap: TimerSnapshot): void {
       .setTitle(title)
       .catch(() => {});
   }
+
+  syncTray(snap);
 
   if (snap.phase !== lastA11yPhase) {
     lastA11yPhase = snap.phase;
@@ -476,6 +550,9 @@ function renderSettings(): void {
       <span>Sound</span>
       <input type="checkbox" data-toggle="soundEnabled" ${settings.soundEnabled ? "checked" : ""}>
     </label>
+    <h3>Desktop</h3>
+    <div class="setting-row"><span>Global shortcut</span><output>Ctrl+Shift+P</output></div>
+    <p class="setting-note">Closing the window keeps Kelo in the system tray. Right-click the shell icon to quit.</p>
     <h3>Data</h3>
     <div class="setting-row"><span>Completed focus sessions</span><output>${focusSessions}</output></div>
     <div class="setting-row"><span>Tasks</span><output>${d.tasks.length}</output></div>

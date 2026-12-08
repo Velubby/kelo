@@ -985,6 +985,13 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
+.setting-note {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
 .data-actions {
   display: flex;
   gap: 10px;

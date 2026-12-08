@@ -178,6 +178,24 @@ Lightweight, session-scoped tasks.
 - [ ] Invalid values (0, negative, absurd) are clamped.
 - [ ] Reset restores 25/5/15/every 4.
 
+### F7 — Desktop integration
+
+**Requirements**
+
+- F7.1 A system tray icon shows Kelo; its tooltip mirrors the timer (`Kelo · 24:31 · Focus`).
+- F7.2 The tray menu offers Start/Pause/Resume, Reset, Show Kelo, and Quit.
+- F7.3 Closing the window hides Kelo to the tray and the timer keeps running; quitting is explicit from the tray menu.
+- F7.4 `Ctrl+Shift+P` toggles start/pause globally, even when the window is hidden or another app has focus.
+- F7.5 Launching a second instance focuses the existing window instead of starting another process.
+- F7.6 Quitting flushes pending writes before the process exits.
+
+**Acceptance criteria**
+
+- [ ] Closing the window leaves the process alive, the tray icon visible, and the timer counting.
+- [ ] The tray menu can start, pause, reset, show, and quit without opening the window.
+- [ ] `Ctrl+Shift+P` starts and pauses while another application has focus.
+- [ ] Tray → Quit exits the process and the latest timer state survives a relaunch.
+
 ## 7. Core UX flows
 
 ### First run

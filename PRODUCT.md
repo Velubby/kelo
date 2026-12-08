@@ -30,7 +30,7 @@ Daily desktop use (Windows first, cross-platform by nature), alongside real work
 
 ## Capabilities and Constraints
 
-v1: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, window-title countdown; seven mascot states; task list with pomodoro estimates; today / 7-day / all-time stats; chime + OS notification; settings. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), light theme only in v1. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations; dark theme is a v2 candidate.
+v1: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray; seven mascot states; task list with pomodoro estimates; today / 7-day / all-time stats; chime + OS notification; settings. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), light theme only in v1. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations; dark theme is a v2 candidate.
 
 ## Brand Commitments
 
