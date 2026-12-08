@@ -30,6 +30,18 @@ npm run dev           # browser-only UI at http://localhost:1420 (store falls ba
 npm run tauri build   # installer in src-tauri/target/release/bundle
 ```
 
+## Quality
+
+```bash
+npm run check         # lint + tests + production build
+npm test              # Vitest suites
+npm run lint          # ESLint
+npm run format        # Prettier
+```
+
+CI (`.github/workflows/ci.yml`) runs the same checks on every push and pull
+request, plus `cargo check` for the Tauri crate.
+
 ## Project layout
 
 ```
@@ -65,5 +77,7 @@ npm run tauri build   # installer in src-tauri/target/release/bundle
 ## Notes
 
 - Data lives locally: `kelo.json` in the app data directory (via the store plugin).
+- Pending writes are flushed before the window closes, so a quick close still keeps the last state.
+- If the store cannot be read, Kelo starts on defaults and says so instead of overwriting the file.
 - Only completed focus sessions count toward stats.
 - UI copy is English in v1, structured for localization.

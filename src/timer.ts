@@ -213,6 +213,14 @@ export class TimerEngine {
     this.emit();
   }
 
+  /** Hard reset: stop the clock and start a fresh cycle without recording a session. */
+  discard(): void {
+    this.stopTicking();
+    this.completedInSet = 0;
+    this.setPhaseInternal("focus");
+    this.emit();
+  }
+
   applySettings(settings: Settings): void {
     this.settings = { ...settings };
     if (this.status === "idle") {

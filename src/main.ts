@@ -5,7 +5,15 @@ import "@fontsource/caveat/latin-400.css";
 import "@fontsource/caveat/latin-600.css";
 import "./styles.css";
 
-import { getData, initStore, isTauri, subscribe, update } from "./store";
+import {
+  flushSave,
+  getData,
+  initStore,
+  isTauri,
+  storeLoadFailed,
+  subscribe,
+  update,
+} from "./store";
 import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
 import { keloSvg } from "./mascot";
 import { chime, ensureNotificationPermission, notify, primeAudio } from "./alerts";
@@ -131,7 +139,12 @@ const SETTING_META: {
 /* ── boot ────────────────────────────────────────────── */
 
 async function boot(): Promise<void> {
-  await initStore();
+  try {
+    await initStore();
+  } catch (err) {
+    // Last line of defense: a bad store must not leave the user with a blank window.
+    console.error("Boot: could not initialize the store.", err);
+  }
   document.getElementById("app")!.innerHTML = appTemplate();
 
   engine = new TimerEngine(getData().settings, {
@@ -167,7 +180,36 @@ async function boot(): Promise<void> {
     renderSettings();
   });
 
+  wireCloseFlush();
+
+  if (storeLoadFailed()) {
+    showToast("Couldn't read your saved data - starting fresh.");
+  }
+
   if (new URLSearchParams(location.search).has("settings")) openSettings();
+}
+
+/**
+ * The store writes are debounced, so hold the window open just long enough to
+ * flush the pending write before the webview is torn down.
+ */
+function wireCloseFlush(): void {
+  if (!isTauri()) {
+    window.addEventListener("beforeunload", () => void flushSave());
+    return;
+  }
+
+  const win = getCurrentWindow();
+  void win
+    .onCloseRequested(async (event) => {
+      event.preventDefault();
+      try {
+        await flushSave();
+      } finally {
+        await win.destroy().catch((err) => console.error("Could not close the window:", err));
+      }
+    })
+    .catch((err) => console.error("Could not register the close handler:", err));
 }
 
 /* ── timer & mascot rendering ─────────────────────────── */
@@ -505,7 +547,7 @@ function handleClearClick(btn: HTMLButtonElement): void {
     d.settings = { ...DEFAULT_SETTINGS };
   });
   engine.applySettings(getData().settings);
-  engine.selectPhase("focus");
+  engine.discard();
   closeSettings();
   showToast("All data cleared.");
 }

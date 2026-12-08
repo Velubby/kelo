@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
+    "check": "npm run lint && npm test && npm run build",
     "format": "prettier --write src vite.config.ts vitest.config.ts tsconfig.json package.json eslint.config.js"
   },
   "dependencies": {

@@ -9,9 +9,15 @@ let tauriStore: Store | null = null;
 let data: AppData = defaultData();
 const listeners = new Set<(d: AppData) => void>();
 let saveTimer: number | undefined;
+let loadFailed = false;
 
 export function isTauri(): boolean {
   return "__TAURI_INTERNALS__" in window;
+}
+
+/** True when the persisted store could not be read; the app runs on defaults. */
+export function storeLoadFailed(): boolean {
+  return loadFailed;
 }
 
 export function defaultData(): AppData {
@@ -38,9 +44,17 @@ function migrate(raw: Partial<AppData>): AppData {
 
 export async function initStore(): Promise<AppData> {
   if (isTauri()) {
-    tauriStore = await load(FILE, { autoSave: false });
-    const stored = await tauriStore.get<AppData>(KEY);
-    if (stored) data = migrate(stored);
+    try {
+      tauriStore = await load(FILE, { autoSave: false });
+      const stored = await tauriStore.get<AppData>(KEY);
+      if (stored) data = migrate(stored);
+    } catch (err) {
+      // Never overwrite a store we could not read: keep persistence off for this
+      // run and let the UI tell the user we started fresh.
+      loadFailed = true;
+      tauriStore = null;
+      console.error("Could not read saved data:", err);
+    }
   } else {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
@@ -78,7 +92,16 @@ async function save(): Promise<void> {
   if (tauriStore) {
     await tauriStore.set(KEY, data);
     await tauriStore.save();
-  } else {
+  } else if (!isTauri()) {
+    // Only the browser dev fallback writes to localStorage. Inside Tauri a
+    // missing store must not silently fork the data into a second location.
     localStorage.setItem(LS_KEY, JSON.stringify(data));
   }
+}
+
+/** Write immediately, skipping the debounce. Used when the window is closing. */
+export async function flushSave(): Promise<void> {
+  window.clearTimeout(saveTimer);
+  saveTimer = undefined;
+  await save();
 }

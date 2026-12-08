@@ -86,6 +86,22 @@ describe("TimerEngine", () => {
     expect(engine.snapshot().phase).toBe("shortBreak");
   });
 
+  it("discards a running session without recording it", () => {
+    const { engine, events } = makeEngine();
+    engine.start();
+    vi.advanceTimersByTime(60_000);
+    engine.discard();
+
+    expect(events.onFocusEnd).not.toHaveBeenCalled();
+    expect(engine.snapshot()).toEqual({
+      phase: "focus",
+      status: "idle",
+      remainingMs: 25 * 60_000,
+      totalMs: 25 * 60_000,
+      completedInSet: 0,
+    });
+  });
+
   it("restores a running timer from its absolute end time", () => {
     const { engine } = makeEngine();
     engine.restore({
