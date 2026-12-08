@@ -209,6 +209,27 @@ Lightweight, session-scoped tasks.
 - [ ] Mini controls update the main window and tray immediately; the countdown keeps running while the main window is hidden.
 - [ ] Tray → Quit exits with the mini timer open, and the latest state survives a relaunch.
 
+### F8 — Install and updates
+
+A signed Windows installer and an opt-in update path.
+
+**Requirements**
+
+- F8.1 The Windows NSIS installer installs Kelo per user without requiring administrator rights.
+- F8.2 Release builds produce signed updater artifacts (`.sig`) and an update manifest.
+- F8.3 Settings → Updates shows the installed version and checks for updates only when the user asks.
+- F8.4 When an update is available, Kelo shows its version and can download, verify, install, and restart.
+- F8.5 Every update is verified against the public key embedded in the app; unsigned or tampered artifacts are rejected.
+- F8.6 Kelo never checks for updates automatically and sends no telemetry.
+
+**Acceptance criteria**
+
+- [ ] The installer installs and launches Kelo with existing local data intact.
+- [ ] Settings → Updates reports “up to date” when the latest release matches the installed version.
+- [ ] A newer signed release downloads, installs, and relaunches into the new version.
+- [ ] A tampered artifact is rejected and the app stays on the current version.
+- [ ] With no network, the check fails gracefully and the timer keeps working.
+
 ## 7. Core UX flows
 
 ### First run
@@ -289,7 +310,7 @@ Stats are derived from `sessions` (no duplicated counters to keep in sync).
 
 ## 9. Non-functional requirements
 
-- **Offline:** no network calls at runtime; fonts and assets bundled.
+- **Offline by default:** no network calls at runtime except an explicit update check; fonts and assets bundled.
 - **Performance:** cold start < 2 s; idle CPU near zero; countdown repaints once per second.
 - **Robustness:** store writes are atomic per save; corrupt store falls back to defaults with a warning.
 - **Accessibility:** full keyboard operation, visible focus, ink-on-paper contrast, reduced-motion support, live-region phase announcements.
@@ -310,7 +331,7 @@ src/
   mascot/kelo.ts   # SVG state renderer
   ui/              # small render helpers
   styles.css
-src-tauri/         # Tauri shell, plugins, capabilities
+src-tauri/         # Tauri shell, plugins, updater config, capabilities
 ```
 
 State: a single app store object with a tiny pub/sub; views re-render from state. No framework.
@@ -323,10 +344,10 @@ Delivered:
 - [x] Tray icon + mini timer window
 - [x] Global shortcut
 - [x] Per-task stats and a monthly focus heatmap
+- [x] Installer and signed updater
 
 Next:
 
-- [ ] Installer and signed updater
 - [ ] Website blocker during focus
 - [ ] Mobile companion with sync
 - [ ] Additional sounds / ambient options

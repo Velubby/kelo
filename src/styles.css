@@ -1197,6 +1197,26 @@ input {
   color: var(--ink-soft);
 }
 
+.update-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0 2px;
+}
+
+.update-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.update-box .data-btn {
+  flex: none;
+  min-height: 32px;
+}
+
 .theme-picker {
   display: flex;
   gap: 8px;
@@ -1247,6 +1267,13 @@ input {
 
 .data-btn:hover {
   background: var(--paper-sunk);
+}
+
+.data-btn:disabled,
+.data-btn:disabled:hover {
+  opacity: 0.55;
+  cursor: default;
+  background: var(--paper-raised);
 }
 
 .data-btn.danger {

@@ -17,6 +17,7 @@ Built with **Tauri 2 + Vite + vanilla TypeScript**.
 - Always-on-top mini timer window that keeps the countdown visible while the main window is hidden.
 - Light paper and **Night Sketch** dark themes, or follow the system.
 - Global `Ctrl+Shift+P` shortcut, close-to-tray, and restart-safe timer state.
+- Signed in-app updates and a per-user Windows installer.
 
 ## Docs
 
@@ -37,9 +38,39 @@ npm run dev           # browser-only UI at http://localhost:1420 (store falls ba
 
 ## Build
 
-```bash
-npm run tauri build   # installer in src-tauri/target/release/bundle
+Signing keys are required for updater artifacts. The private key lives outside the repo
+(for example `~/.tauri/kelo.key`); never commit it.
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\kelo.key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<key password>"
+npm run tauri build
 ```
+
+The Windows installers land in `src-tauri/target/release/bundle`:
+
+- `nsis/Kelo_<version>_x64-setup.exe` (per-user installer)
+- `msi/Kelo_<version>_x64_en-US.msi`
+- matching `.sig` files used by the updater
+
+## Releases and updates
+
+Settings → Updates checks only when you ask. Updates are signed and verified against the
+public key embedded in `src-tauri/tauri.conf.json`.
+
+Pushing a `v*` tag (or running the `Release` workflow manually) builds the signed Windows
+installers and publishes a draft GitHub release with `latest.json`. Review the draft and
+publish it; the updater endpoint is
+`https://github.com/Velubby/kelo/releases/latest/download/latest.json`.
+
+The workflow needs two repository secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY` — contents of the private key file
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — its password
+
+GitHub-hosted update checks require the repository (or at least its releases) to be
+publicly reachable. For a private repository, host `latest.json` and the installers on a
+public static host instead.
 
 ## Quality
 
@@ -56,6 +87,9 @@ request, plus `cargo check` for the Tauri crate.
 ## Project layout
 
 ```
+├─ .github/workflows/
+│  ├─ ci.yml          # lint, test, build, cargo check
+│  └─ release.yml     # signed installers + draft GitHub release
 ├─ index.html
 ├─ mini.html          # mini timer entry page
 ├─ public/
@@ -121,4 +155,5 @@ Both windows repaint immediately and the choice persists.
 - If the store cannot be read, Kelo starts on defaults and says so instead of overwriting the file.
 - Only completed focus sessions count toward stats.
 - The theme choice and mini timer position are stored locally; System follows the OS preference.
+- Kelo makes no network calls except a user-initiated update check.
 - UI copy is English in v1, structured for localization.

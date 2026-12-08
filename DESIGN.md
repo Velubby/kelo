@@ -247,7 +247,7 @@ Below it, two stacked blocks separated by a dashed rule:
 - **By task:** an all-time dotted-leader list sorted by focused minutes, then sessions, then title. Each row is `title · N shells · duration`; titles truncate with ellipsis. Sessions without a task appear as "No task" and deleted tasks collapse into "Removed task" so time never silently disappears.
 
 ### Settings sheet
-Full-height paper sheet with ink border on the left edge. Sections: *Timer*, *Behavior*, *Appearance*, *Desktop*, *Data*. Steppers (`− 25 +`) with hand-drawn buttons; toggles as drawn checkboxes. Footer: "Reset to defaults" in Caveat underlined.
+Full-height paper sheet with ink border on the left edge. Sections: *Timer*, *Behavior*, *Appearance*, *Desktop*, *Data*, *Updates*. Steppers (`− 25 +`) with hand-drawn buttons; toggles as drawn checkboxes; update actions reuse the ink-bordered data button. Footer: "Reset to defaults" in Caveat underlined.
 
 ### Mini timer
 A 260 × 112 frameless, transparent, always-on-top card. It is the same paper note as the main window, not a widget skin: ink border, wobbly radius, phase-colored wash behind the digits.

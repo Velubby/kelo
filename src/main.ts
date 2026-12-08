@@ -26,7 +26,10 @@ import {
 } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { initTray, updateTray } from "./tray";
 import { allTimeStats, heatLevel, monthStats, taskStats, todayStats, weekStats } from "./stats";
 import { resolveTheme } from "./theme";
@@ -158,6 +161,19 @@ const today = new Date();
 let heatYear = today.getFullYear();
 let heatMonth = today.getMonth();
 
+type UpdateState =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | { kind: "current" }
+  | { kind: "available"; version: string }
+  | { kind: "downloading"; version: string; percent: number }
+  | { kind: "ready"; version: string }
+  | { kind: "error"; message: string };
+
+let appVersion = "0.1.0";
+let updateState: UpdateState = { kind: "idle" };
+let pendingUpdate: Update | null = null;
+
 type NumericSetting = "focusMin" | "shortBreakMin" | "longBreakMin" | "longBreakEvery";
 
 const SETTING_META: {
@@ -238,6 +254,15 @@ async function boot(): Promise<void> {
   renderTasks();
   renderStats();
   renderSettings();
+
+  if (isTauri()) {
+    void getVersion()
+      .then((version) => {
+        appVersion = version;
+        renderSettings();
+      })
+      .catch((err) => console.error("Could not read the app version:", err));
+  }
 
   subscribe(() => {
     renderTasks();
@@ -910,7 +935,131 @@ function renderSettings(): void {
     </div>
     <div id="exportBox" class="export-box" hidden>
       <textarea id="exportText" readonly aria-label="Exported JSON"></textarea>
-    </div>`;
+    </div>
+    <h3>Updates</h3>
+    <div class="setting-row"><span>Version</span><output>${appVersion}</output></div>
+    <div class="update-box">
+      <p class="update-status" role="status" aria-live="polite" aria-atomic="true">${updateStatusText()}</p>
+      ${updateAction()}
+    </div>
+    <p class="setting-note">Updates are signed and verified. Kelo checks only when you ask.</p>`;
+}
+
+function updateStatusText(): string {
+  switch (updateState.kind) {
+    case "idle":
+      return "Check for a newer version.";
+    case "checking":
+      return "Checking for updates…";
+    case "current":
+      return `Kelo ${appVersion} is up to date.`;
+    case "available":
+      return `Version ${escapeHtml(updateState.version)} is available.`;
+    case "downloading":
+      return `Downloading version ${escapeHtml(updateState.version)}… ${updateState.percent}%`;
+    case "ready":
+      return `Version ${escapeHtml(updateState.version)} is installed.`;
+    case "error":
+      return updateState.message;
+  }
+}
+
+function updateAction(): string {
+  switch (updateState.kind) {
+    case "checking":
+      return `<button type="button" class="data-btn" disabled>Checking…</button>`;
+    case "downloading":
+      return `<button type="button" class="data-btn" disabled>Installing…</button>`;
+    case "ready":
+      return `<button type="button" class="data-btn" data-action="restart-update">Restart Kelo</button>`;
+    case "available":
+      return `<button type="button" class="data-btn" data-action="install-update">Download &amp; install</button>`;
+    case "current":
+    case "error":
+      return `<button type="button" class="data-btn" data-action="check-update">Check again</button>`;
+    case "idle":
+      return `<button type="button" class="data-btn" data-action="check-update">Check for updates</button>`;
+  }
+}
+
+async function checkForUpdate(): Promise<void> {
+  if (!isTauri()) {
+    showToast("Update checks are available in the desktop app.");
+    return;
+  }
+  updateState = { kind: "checking" };
+  renderSettings();
+  try {
+    const update = await check();
+    if (update) {
+      pendingUpdate = update;
+      updateState = { kind: "available", version: update.version };
+    } else {
+      pendingUpdate = null;
+      updateState = { kind: "current" };
+    }
+  } catch (err) {
+    console.error("Update check failed:", err);
+    pendingUpdate = null;
+    updateState = {
+      kind: "error",
+      message: "Couldn't check for updates. Check your connection and try again.",
+    };
+  }
+  renderSettings();
+}
+
+async function installUpdate(): Promise<void> {
+  const update = pendingUpdate;
+  if (!update) return;
+  const version = update.version;
+  let total = 0;
+  let downloaded = 0;
+  let lastPercent = -1;
+  updateState = { kind: "downloading", version, percent: 0 };
+  renderSettings();
+  try {
+    await update.downloadAndInstall((event) => {
+      if (event.event === "Started") {
+        total = event.data.contentLength ?? 0;
+      } else if (event.event === "Progress") {
+        downloaded += event.data.chunkLength;
+        const percent = total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : 0;
+        if (percent !== lastPercent) {
+          lastPercent = percent;
+          updateState = { kind: "downloading", version, percent };
+          renderSettings();
+        }
+      } else if (event.event === "Finished") {
+        updateState = { kind: "ready", version };
+        renderSettings();
+      }
+    });
+    // Windows closes the app during installation; other platforms need a restart.
+    updateState = { kind: "ready", version };
+    renderSettings();
+  } catch (err) {
+    console.error("Update install failed:", err);
+    updateState = {
+      kind: "error",
+      message: "The update couldn't be installed. Try again in a moment.",
+    };
+    renderSettings();
+  }
+}
+
+async function restartForUpdate(): Promise<void> {
+  try {
+    await flushSave();
+  } catch (err) {
+    console.error("Could not flush data before restarting:", err);
+  }
+  try {
+    await relaunch();
+  } catch (err) {
+    console.error("Could not restart Kelo:", err);
+    showToast("Couldn't restart. Quit Kelo and open it again.");
+  }
 }
 
 function changeSetting(key: NumericSetting, delta: number, min: number, max: number): void {
@@ -1127,6 +1276,9 @@ function wireEvents(): void {
     if (action.dataset.action === "export") void exportData();
     if (action.dataset.action === "clear") handleClearClick(action);
     if (action.dataset.action === "mini") void openMini();
+    if (action.dataset.action === "check-update") void checkForUpdate();
+    if (action.dataset.action === "install-update") void installUpdate();
+    if (action.dataset.action === "restart-update") void restartForUpdate();
   });
 
   document.getElementById("settingsBody")!.addEventListener("change", (e) => {

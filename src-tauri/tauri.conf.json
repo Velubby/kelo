@@ -31,12 +31,35 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
+    "publisher": "Kelo",
+    "copyright": "Copyright © 2026 Kelo",
+    "category": "Productivity",
+    "shortDescription": "A mindful Pomodoro timer",
+    "longDescription": "Kelo is a small, warm, offline-first Pomodoro timer with a hand-drawn hermit crab mascot, tasks, focus stats, a monthly heatmap, and a mini timer.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk2MkI3MkYxREQyQTgxMTUKUldRVmdTcmQ4WElybGpXNXp2T2NPRUdVTTZhb2QyV2UvckR1SE5vQVVvZG9Idlp1QkN3cjlEb0UK",
+      "endpoints": [
+        "https://github.com/Velubby/kelo/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
