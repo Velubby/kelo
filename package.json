@@ -2,7 +2,21 @@
   "name": "kelo",
   "private": true,
   "version": "0.1.0",
+  "description": "A warm, offline-first Pomodoro timer for the desktop.",
+  "license": "MIT",
+  "author": "Velubby (https://github.com/Velubby)",
+  "homepage": "https://github.com/Velubby/kelo#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Velubby/kelo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Velubby/kelo/issues"
+  },
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",

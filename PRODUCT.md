@@ -4,7 +4,7 @@
 
 ## Platform
 
-web
+Desktop (Windows first; Tauri webview)
 
 > Kelo ships as a native desktop app through Tauri's webview; the interface is a web surface.
 
@@ -14,7 +14,7 @@ Tauri 2 + Vite + vanilla TypeScript. Persistence via `tauri-plugin-store`; alert
 
 ## Users
 
-Primary: knowledge workers and students with wandering attention (the ADHD-friendly audience), who want structured focus with as little friction as possible. Secondary: Pomodoro-technique purists who want honest, configurable timing; and desk-dwellers who want a small, pleasant companion window open all day.
+Primary: knowledge workers and students who want structure without friction, especially people with wandering attention. Secondary: Pomodoro-technique purists who want honest, configurable timing; and desk-dwellers who want a small, pleasant companion window open all day.
 
 ## Product Purpose
 
@@ -38,11 +38,11 @@ v1 + Tier 3 desktop: configurable focus / short break / long break durations (de
 - Mascot: Kelo, a hermit crab living in a tomato shell.
 - Tagline: *Focus, one shell at a time.*
 - Voice: warm, patient, curious, a little goofy; short, gentle, never nagging.
-- Visual identity pinned by the user to **Sketchbook Ink**: light paper for day and **Night Sketch** for dark, both in the Zine Shelf register (recorded in DESIGN.md).
+- Visual identity: **Sketchbook Ink** — light paper for day and **Night Sketch** for dark, both in the Zine Shelf register (recorded in DESIGN.md).
 
 ## Evidence on Hand
 
-No external evidence exists yet: no customers, testimonials, benchmarks, or pricing. Do not fabricate them. Public reference apps studied: Otto, Pomofocus, Forest, Session, Flow; method: the Pomodoro Technique by Francesco Cirillo.
+Kelo is an independent project with no customer testimonials, benchmarks, or pricing claims. Public reference apps studied: Otto, Pomofocus, Forest, Session, Flow; method: the Pomodoro Technique by Francesco Cirillo.
 
 ## Product Principles
 

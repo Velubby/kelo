@@ -1,7 +1,37 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
 src-tauri/target/
 src-tauri/gen/
+*.tsbuildinfo
+
+# Generated desktop-only icon sets (run `npm run tauri icon` to recreate)
+src-tauri/icons/android/
+src-tauri/icons/ios/
+src-tauri/icons/Square*.png
+src-tauri/icons/StoreLogo.png
+
+# Local tooling
 .impeccable/
-*.local
+.vscode/
+.idea/
+coverage/
+.eslintcache
+
+# Local environment and signing secrets
+.env
+.env.*
+!.env.example
+*.key
+*.key.password
+
+# Logs and OS cruft
+*.log
 .DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local overrides
+*.local

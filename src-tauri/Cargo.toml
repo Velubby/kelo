@@ -1,7 +1,11 @@
 [package]
 name = "kelo"
 version = "0.1.0"
-description = "Kelo - a mindful pomodoro timer"
+description = "A warm, offline-first Pomodoro timer for the desktop."
+authors = ["Velubby"]
+license = "MIT"
+repository = "https://github.com/Velubby/kelo"
+homepage = "https://github.com/Velubby/kelo#readme"
 edition = "2021"
 
 [lib]
