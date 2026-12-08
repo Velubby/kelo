@@ -40,5 +40,5 @@ jobs:
             Download the installer below. Existing installs update in place from Settings → Updates.
           releaseDraft: true
           prerelease: false
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           updaterJsonPreferNsis: true
