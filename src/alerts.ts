@@ -2,30 +2,55 @@ import { isTauri } from "./store";
 
 let ctx: AudioContext | null = null;
 
-/** Must be called from a user gesture before any sound can play. */
+function audioContext(): AudioContext | null {
+  try {
+    if (!ctx) ctx = new AudioContext();
+    return ctx;
+  } catch {
+    // A webview without an audio device still runs the timer; sound is optional.
+    return null;
+  }
+}
+
+/** Warm up audio on a user gesture so the first chime is not delayed. */
 export function primeAudio(): void {
-  if (!ctx) ctx = new AudioContext();
-  if (ctx.state === "suspended") void ctx.resume();
+  const context = audioContext();
+  if (context?.state === "suspended") void context.resume().catch(() => {});
 }
 
 /** A soft three-note marimba-ish chime. */
 export function chime(): void {
-  if (!ctx) return;
-  const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
-  const now = ctx.currentTime;
-  notes.forEach((freq, i) => {
-    const osc = ctx!.createOscillator();
-    const gain = ctx!.createGain();
-    osc.type = i === notes.length - 1 ? "triangle" : "sine";
-    osc.frequency.value = freq;
-    const t = now + i * 0.14;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
-    osc.connect(gain).connect(ctx!.destination);
-    osc.start(t);
-    osc.stop(t + 1);
-  });
+  const context = audioContext();
+  if (!context) return;
+
+  const play = () => {
+    const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+    const now = context.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = context.createOscillator();
+      const gain = context.createGain();
+      osc.type = i === notes.length - 1 ? "triangle" : "sine";
+      osc.frequency.value = freq;
+      const t = now + i * 0.14;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.16, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      osc.connect(gain).connect(context.destination);
+      osc.start(t);
+      osc.stop(t + 1);
+    });
+  };
+
+  // A context created while the webview was hidden can start suspended; wait for
+  // resume() before scheduling notes, otherwise the chime is silently dropped.
+  if (context.state === "suspended") {
+    void context
+      .resume()
+      .then(play)
+      .catch(() => {});
+  } else {
+    play();
+  }
 }
 
 export async function ensureNotificationPermission(): Promise<void> {

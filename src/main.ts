@@ -907,10 +907,15 @@ function renderSettings(): void {
       <span>Auto-start next phase</span>
       <input type="checkbox" data-toggle="autoStartNext" ${settings.autoStartNext ? "checked" : ""}>
     </label>
-    <label class="setting-row">
+    <div class="setting-row">
       <span>Sound</span>
-      <input type="checkbox" data-toggle="soundEnabled" ${settings.soundEnabled ? "checked" : ""}>
-    </label>
+      <div class="setting-actions">
+        <button type="button" class="sound-test" data-action="test-sound">Test</button>
+        <label class="checkbox-hit">
+          <input type="checkbox" data-toggle="soundEnabled" aria-label="Sound enabled" ${settings.soundEnabled ? "checked" : ""}>
+        </label>
+      </div>
+    </div>
     <h3>Appearance</h3>
     <div class="theme-picker" role="group" aria-label="Theme">
       ${THEME_OPTIONS.map(
@@ -1276,6 +1281,10 @@ function wireEvents(): void {
     if (action.dataset.action === "export") void exportData();
     if (action.dataset.action === "clear") handleClearClick(action);
     if (action.dataset.action === "mini") void openMini();
+    if (action.dataset.action === "test-sound") {
+      primeAudio();
+      chime();
+    }
     if (action.dataset.action === "check-update") void checkForUpdate();
     if (action.dataset.action === "install-update") void installUpdate();
     if (action.dataset.action === "restart-update") void restartForUpdate();
