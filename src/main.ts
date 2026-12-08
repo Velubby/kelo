@@ -5,10 +5,11 @@ import "@fontsource/caveat/latin-400.css";
 import "@fontsource/caveat/latin-600.css";
 import "./styles.css";
 
-import { getData, initStore, subscribe, update } from "./store";
+import { getData, initStore, isTauri, subscribe, update } from "./store";
 import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
 import { keloSvg } from "./mascot";
 import { chime, ensureNotificationPermission, notify, primeAudio } from "./alerts";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { allTimeStats, todayStats, weekStats } from "./stats";
 import { DEFAULT_SETTINGS, PHASE_LABEL, PHASE_NOTE, type Phase, type Task } from "./types";
 
@@ -82,6 +83,8 @@ function appTemplate(): string {
     <section id="stats" class="stats"></section>
   </div>
 
+  <div id="liveRegion" class="sr-only" aria-live="polite"></div>
+
   <div id="scrim" class="scrim" hidden></div>
   <aside id="settingsSheet" class="sheet" hidden aria-label="Settings">
     <div class="sheet-head">
@@ -106,10 +109,19 @@ let transientState: string | null = null;
 let transientTimeout: number | undefined;
 let lastDeleted: { task: Task; index: number } | null = null;
 let toastTimer: number | undefined;
+let lastNativeTitle = "";
+let lastA11yPhase: Phase | null = null;
+let minuteAnnounced = false;
 
 type NumericSetting = "focusMin" | "shortBreakMin" | "longBreakMin" | "longBreakEvery";
 
-const SETTING_META: { key: NumericSetting; label: string; min: number; max: number; step: number }[] = [
+const SETTING_META: {
+  key: NumericSetting;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+}[] = [
   { key: "focusMin", label: "Focus", min: 5, max: 120, step: 5 },
   { key: "shortBreakMin", label: "Short break", min: 1, max: 30, step: 1 },
   { key: "longBreakMin", label: "Long break", min: 5, max: 60, step: 5 },
@@ -192,7 +204,28 @@ function renderTimer(snap: TimerSnapshot): void {
     shellGlyph(i < snap.completedInSet),
   ).join("");
 
-  document.title = `${text} · ${PHASE_LABEL[snap.phase]}`;
+  const title = `${text} · ${PHASE_LABEL[snap.phase]}`;
+  document.title = title;
+  if (isTauri() && title !== lastNativeTitle) {
+    lastNativeTitle = title;
+    void getCurrentWindow()
+      .setTitle(title)
+      .catch(() => {});
+  }
+
+  if (snap.phase !== lastA11yPhase) {
+    lastA11yPhase = snap.phase;
+    minuteAnnounced = false;
+  }
+  if (
+    snap.status === "running" &&
+    !minuteAnnounced &&
+    snap.remainingMs <= 60_000 &&
+    snap.remainingMs > 0
+  ) {
+    minuteAnnounced = true;
+    announce("One minute left.");
+  }
 }
 
 function mascotState(snap: TimerSnapshot): string {
@@ -248,6 +281,16 @@ function handlePhaseComplete(finished: Phase, next: Phase): void {
   void notify(title, body).then((ok) => {
     if (!ok) showToast("Notifications are off — the timer still runs.");
   });
+
+  const nextMinutes =
+    next === "focus"
+      ? settings.focusMin
+      : next === "shortBreak"
+        ? settings.shortBreakMin
+        : settings.longBreakMin;
+  announce(
+    `${finished === "focus" ? "Focus complete" : "Break over"}. ${PHASE_LABEL[next]}, ${nextMinutes} minutes.`,
+  );
 
   const upgraded =
     finished === "focus" && engine.snapshot().completedInSet >= settings.longBreakEvery;
@@ -496,6 +539,11 @@ function showToast(text: string, actionLabel?: string, action?: () => void): voi
 
 function hideToast(): void {
   document.getElementById("toast")!.hidden = true;
+}
+
+function announce(message: string): void {
+  const region = document.getElementById("liveRegion");
+  if (region) region.textContent = message;
 }
 
 /* ── events ─────────────────────────────────────────── */

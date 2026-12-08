@@ -31,9 +31,8 @@ export function chime(): void {
 export async function ensureNotificationPermission(): Promise<void> {
   try {
     if (isTauri()) {
-      const { isPermissionGranted, requestPermission } = await import(
-        "@tauri-apps/plugin-notification"
-      );
+      const { isPermissionGranted, requestPermission } =
+        await import("@tauri-apps/plugin-notification");
       if (!(await isPermissionGranted())) await requestPermission();
       return;
     }
@@ -45,10 +44,10 @@ export async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
-export async function notify(title: string, body: string): Promise<boolean> {  if (isTauri()) {
-    const { isPermissionGranted, requestPermission, sendNotification } = await import(
-      "@tauri-apps/plugin-notification"
-    );
+export async function notify(title: string, body: string): Promise<boolean> {
+  if (isTauri()) {
+    const { isPermissionGranted, requestPermission, sendNotification } =
+      await import("@tauri-apps/plugin-notification");
     let granted = await isPermissionGranted();
     if (!granted) granted = (await requestPermission()) === "granted";
     if (granted) {

@@ -34,7 +34,7 @@ export class TimerEngine {
   private totalMs: number;
   private remainingMs: number;
   private endAt = 0;
-  private interval: number | undefined;
+  private interval: ReturnType<typeof setInterval> | undefined;
   private completedInSet = 0;
   private listeners = new Set<(s: TimerSnapshot) => void>();
   private lastPersisted = "";
@@ -96,7 +96,7 @@ export class TimerEngine {
   }
 
   restore(state: TimerState): void {
-    this.clearInterval();
+    this.stopTicking();
     this.phase = state.phase;
     this.totalMs = state.totalMs || this.durationFor(state.phase);
     this.completedInSet = state.completedInSet;
@@ -110,7 +110,7 @@ export class TimerEngine {
         this.tick();
         return;
       }
-      this.interval = window.setInterval(() => this.tick(), TICK_MS);
+      this.interval = setInterval(() => this.tick(), TICK_MS);
     } else if (state.status === "paused") {
       this.status = "paused";
       this.remainingMs = Math.max(0, state.remainingMs);
@@ -126,14 +126,14 @@ export class TimerEngine {
     if (this.remainingMs <= 0) this.remainingMs = this.totalMs;
     this.endAt = Date.now() + this.remainingMs;
     this.status = "running";
-    this.interval = window.setInterval(() => this.tick(), TICK_MS);
+    this.interval = setInterval(() => this.tick(), TICK_MS);
     this.emit();
   }
 
   pause(): void {
     if (this.status !== "running") return;
     this.remainingMs = Math.max(0, this.endAt - Date.now());
-    this.clearInterval();
+    this.stopTicking();
     this.status = "paused";
     this.emit();
   }
@@ -155,7 +155,7 @@ export class TimerEngine {
   }
 
   private complete(): void {
-    this.clearInterval();
+    this.stopTicking();
     const finished = this.phase;
 
     if (finished === "focus") {
@@ -189,7 +189,7 @@ export class TimerEngine {
         endedAt: Date.now(),
       });
     }
-    this.clearInterval();
+    this.stopTicking();
     this.status = "idle";
     this.totalMs = this.durationFor(this.phase);
     this.remainingMs = this.totalMs;
@@ -197,7 +197,7 @@ export class TimerEngine {
   }
 
   skip(): void {
-    this.clearInterval();
+    this.stopTicking();
     const finished = this.phase;
     if (finished === "longBreak") this.completedInSet = 0;
     const next: Phase = finished === "focus" ? "shortBreak" : "focus";
@@ -208,7 +208,7 @@ export class TimerEngine {
 
   selectPhase(phase: Phase): void {
     if (this.status === "running") return;
-    this.clearInterval();
+    this.stopTicking();
     this.setPhaseInternal(phase);
     this.emit();
   }
@@ -229,9 +229,9 @@ export class TimerEngine {
     this.status = "idle";
   }
 
-  private clearInterval(): void {
+  private stopTicking(): void {
     if (this.interval !== undefined) {
-      window.clearInterval(this.interval);
+      clearInterval(this.interval);
       this.interval = undefined;
     }
   }
