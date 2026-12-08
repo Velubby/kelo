@@ -49,6 +49,10 @@ Two palettes: **Light paper** (default) and **Night Sketch** (dark). The mini ti
 | `--tomato` | `#D9483B` | Focus phase (shell), primary accent |
 | `--tomato-deep` | `#A93328` | Pressed focus, stamp text |
 | `--tomato-tint` | `#F6E1DC` | Focus wash |
+| `--heat-1` | `#F6E1DC` | Heatmap: 1–29 focused min |
+| `--heat-2` | `#EFC2B9` | Heatmap: 30–59 focused min |
+| `--heat-3` | `#E39A8D` | Heatmap: 60–89 focused min |
+| `--heat-4` | `#D66A5B` | Heatmap: 90+ focused min |
 | `--sea` | `#2E7D6A` | Break phase (shell), break accent |
 | `--sea-tint` | `#DFEDE6` | Break wash |
 | `--gold` | `#C99A3C` | Completion/celebration |
@@ -68,6 +72,10 @@ Two palettes: **Light paper** (default) and **Night Sketch** (dark). The mini ti
 | `--tomato` | `#EF6F5F` | Focus phase (shell), primary accent |
 | `--tomato-deep` | `#F08A7C` | Pressed focus, stamp text |
 | `--tomato-tint` | `#3B2420` | Focus wash |
+| `--heat-1` | `#3B2420` | Heatmap: 1–29 focused min |
+| `--heat-2` | `#562D26` | Heatmap: 30–59 focused min |
+| `--heat-3` | `#7A3A30` | Heatmap: 60–89 focused min |
+| `--heat-4` | `#A34B3E` | Heatmap: 90+ focused min |
 | `--sea` | `#74C7AD` | Break phase (shell), break accent |
 | `--sea-tint` | `#20362F` | Break wash |
 | `--gold` | `#E3B662` | Completion/celebration |
@@ -77,7 +85,7 @@ Two palettes: **Light paper** (default) and **Night Sketch** (dark). The mini ti
 
 - Text is always `--ink` or `--ink-soft`. Never set body copy in `--tomato`/`--sea`/`--gold` (they fail AA at small sizes on paper).
 - Accent colors are for: shell tint, phase label (≥ 18 px bold), cycle shells, chart bars, and status dots.
-- Fills are flat. Tints are flat washes (no alpha gradients).
+- Fills are flat. Tints are flat washes (no alpha gradients). The heatmap uses four discrete steps, never a continuous blend.
 - Phase transition: shell color cross-fades over 240 ms; the rest of the UI does not flood with color.
 - The countdown sits on a flat `--tomato-tint` marker wash (rotated −1°) in the Zine register; it is the one large colored field on the page.
 
@@ -231,7 +239,12 @@ Hand-drawn square checkbox (18 px), title (Karla 15), shell estimate at right (`
 Dashed border tag above the list: `▸ <title> · <done>/<estimate>`; click cycles to the next unfinished task; long-press/right-click clears.
 
 ### Stats strip
-Seven tiny columns: day initial (caption), bar height ∝ focused minutes (max 56 px), tomato dot for today. All-time: rotated stamp `N shells all time` in `--tomato-deep` on `--gold-tint`.
+Seven tiny columns: day initial (caption), bar height ∝ focused minutes, tomato dot for today. All-time: rotated stamp `N shells all time` in `--tomato-deep` on `--gold-tint`.
+
+Below it, two stacked blocks separated by a dashed rule:
+
+- **Focus heatmap:** a Monday-first calendar card. Month name in Caveat between two 32 px ‹ › steppers; next is disabled on the current month. The grid uses 22 px wobbly cells with the day number centered. Empty days are outline cells; completed days use four flat `--heat-*` steps (1–29 / 30–59 / 60–89 / 90+ focused minutes), today gets an ink outline, and future days sit at 40% opacity. The footer pairs the month total (`N shells · Xh Ym`) with a Less → More swatch legend.
+- **By task:** an all-time dotted-leader list sorted by focused minutes, then sessions, then title. Each row is `title · N shells · duration`; titles truncate with ellipsis. Sessions without a task appear as "No task" and deleted tasks collapse into "Removed task" so time never silently disappears.
 
 ### Settings sheet
 Full-height paper sheet with ink border on the left edge. Sections: *Timer*, *Behavior*, *Appearance*, *Desktop*, *Data*. Steppers (`− 25 +`) with hand-drawn buttons; toggles as drawn checkboxes. Footer: "Reset to defaults" in Caveat underlined.
@@ -259,6 +272,7 @@ Hand-drawn 24 × 24 inline SVGs, stroke 1.5, round caps: gear, plus, check, tras
 - All interactive elements reachable by Tab; visible dashed focus ring.
 - Keyboard map: `Space` start/pause · `R` reset · `S` skip · `Esc` closes settings (or hides the mini timer when it has focus).
 - Live region (`aria-live="polite"`) announces phase changes ("Break time. 5 minutes.").
+- The month heatmap is a single `role="img"` with an accessible month summary; individual day cells are visual, with `title` details for pointer users. The month label is `aria-live="polite"`, and the 32 px month steppers restore focus after re-render.
 - Mascot `aria-hidden`; meaning is always duplicated in text.
 - Minimum target 32 × 32 px in the main window; the mini card uses a compact 24–32 px scale to fit its 260 × 112 footprint.
 - Reduced motion honored globally.

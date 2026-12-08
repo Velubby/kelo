@@ -139,11 +139,15 @@ Lightweight, session-scoped tasks.
 - F4.2 Last 7 days: a compact strip (7 columns, day initials, bar height by focused minutes, today highlighted).
 - F4.3 All-time: total completed focus sessions + total focused minutes, shown as a rotated stamp.
 - F4.4 Day boundaries follow the local timezone.
-- [ ] Only completed focus phases count. Breaks and abandoned sessions never count.
+- F4.5 Per-task: all-time completed focus sessions and focused minutes per task. Sessions without a task stay visible as "No task"; deleted tasks group under "Removed task".
+- F4.6 Monthly heatmap: one Monday-first calendar month with five flat intensity steps by focused minutes (empty, 1–29, 30–59, 60–89, 90+), today outlined, a month total, and previous/next navigation capped at the current month.
+- F4.7 Only completed focus phases count. Breaks and abandoned sessions never count.
 
 **Acceptance criteria**
 
-- [ ] Complete a session → today, the week strip, and all-time all update immediately.
+- [ ] Complete a session → today, the week strip, all-time, the monthly heatmap, and per-task totals all update immediately.
+- [ ] Previous/next month changes the heatmap and summary; next stops at the current month.
+- [ ] Deleting a task keeps its focus time visible under "Removed task".
 - [ ] Restarting the app preserves stats.
 - [ ] Changing the system date adds a new column and keeps history.
 
@@ -299,7 +303,7 @@ src/
   main.ts          # bootstrap + wiring
   timer.ts         # phase state machine (timestamp-based)
   tasks.ts         # task CRUD + active task
-  stats.ts         # derive today / week / all-time
+  stats.ts         # derive today / week / month / per-task / all-time
   settings.ts      # settings form + defaults
   store.ts         # tauri-plugin-store wrapper (load/save/migrate)
   alerts.ts        # Web Audio chime + notification
@@ -313,15 +317,15 @@ State: a single app store object with a tiny pub/sub; views re-render from state
 
 ## 11. Roadmap
 
-Delivered in Tier 3:
+Delivered:
 
 - [x] Dark "night sketch" theme
 - [x] Tray icon + mini timer window
 - [x] Global shortcut
+- [x] Per-task stats and a monthly focus heatmap
 
 Next:
 
-- [ ] Per-task stats and a monthly focus heatmap
 - [ ] Installer and signed updater
 - [ ] Website blocker during focus
 - [ ] Mobile companion with sync

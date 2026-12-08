@@ -28,7 +28,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { emit, listen } from "@tauri-apps/api/event";
 import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
 import { initTray, updateTray } from "./tray";
-import { allTimeStats, todayStats, weekStats } from "./stats";
+import { allTimeStats, heatLevel, monthStats, taskStats, todayStats, weekStats } from "./stats";
 import { resolveTheme } from "./theme";
 import {
   MINI_COMMAND_EVENT,
@@ -55,6 +55,8 @@ const ICON = {
   trash: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 h14 M9 7 V4.5 h6 V7 M7 7 l1 13 h8 l1-13 M10.5 10.5 v6 M13.5 10.5 v6"/></svg>`,
   check: `<svg class="icon tiny" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 Q4 8 5.5 10 Q7.5 5 10 2.5"/></svg>`,
   close: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 l12 12 M18 6 L6 18"/></svg>`,
+  chevronLeft: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5 L8 12 L14 19"/></svg>`,
+  chevronRight: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 L16 12 L10 19"/></svg>`,
 };
 
 const SQUIGGLE = `<svg class="squiggle" viewBox="0 0 64 6" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4 Q9 1 17 3.5 T33 3 T49 3.5 T63 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
@@ -151,6 +153,10 @@ const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 let themeMode: ThemeMode = "system";
 let miniWindow: WebviewWindow | null = null;
 let lastMiniKey = "";
+
+const today = new Date();
+let heatYear = today.getFullYear();
+let heatMonth = today.getMonth();
 
 type NumericSetting = "focusMin" | "shortBreakMin" | "longBreakMin" | "longBreakEvery";
 
@@ -742,9 +748,20 @@ function deleteTask(id: string): void {
 
 /* ── stats ───────────────────────────────────────────── */
 
+function shellLabel(count: number): string {
+  return `${count} ${count === 1 ? "shell" : "shells"}`;
+}
+
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}
+
 function renderStats(): void {
   const d = getData();
-  const today = todayStats(d.sessions);
+  const todayTotals = todayStats(d.sessions);
   const week = weekStats(d.sessions);
   const all = allTimeStats(d.sessions);
   const max = Math.max(1, ...week.map((w) => w.minutes));
@@ -760,13 +777,85 @@ function renderStats(): void {
     })
     .join("");
 
+  const month = monthStats(d.sessions, heatYear, heatMonth);
+  const monthDate = new Date(heatYear, heatMonth, 1);
+  const monthName = monthDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const now = new Date();
+  const onCurrentMonth = heatYear === now.getFullYear() && heatMonth === now.getMonth();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  // Monday-first calendar. The heat levels use local dates, like every other stat.
+  const leading = (monthDate.getDay() + 6) % 7;
+  const blanks = Array.from(
+    { length: leading },
+    () => `<span class="heat-cell blank" aria-hidden="true"></span>`,
+  );
+  const heatCells = month.days.map((day) => {
+    const level = heatLevel(day.minutes);
+    const label = day.date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const detail = day.count
+      ? `${label}: ${formatMinutes(day.minutes)}, ${shellLabel(day.count)}`
+      : `${label}: no focus`;
+    const future = day.date.getTime() > midnight ? " future" : "";
+    return `<span class="heat-cell${day.isToday ? " today" : ""}${future}" data-level="${level}" title="${detail}" aria-hidden="true">${day.date.getDate()}</span>`;
+  });
+  const monthSummary = month.count
+    ? `${shellLabel(month.count)} · ${formatMinutes(month.minutes)}`
+    : onCurrentMonth
+      ? "No focus yet this month."
+      : "No focus recorded this month.";
+
+  const byTask = taskStats(d.sessions, d.tasks);
+  const taskRows = byTask.length
+    ? byTask
+        .map(
+          (t) => `<li>
+            <span class="task-stat-name" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
+            <span class="task-stat-meta">${shellLabel(t.count)} · ${formatMinutes(t.minutes)}</span>
+          </li>`,
+        )
+        .join("")
+    : `<li class="task-stat-empty">Finish a focus session with a task selected to see its stats.</li>`;
+
   document.getElementById("stats")!.innerHTML = `
     <div class="today-line">
       <span>Today</span>
-      <span><strong>${today.count} ${today.count === 1 ? "shell" : "shells"}</strong> · ${today.minutes} min</span>
+      <span><strong>${shellLabel(todayTotals.count)}</strong> · ${todayTotals.minutes} min</span>
     </div>
     <div class="week" aria-hidden="true">${bars}</div>
-    <div class="stamp">${all.count} shells all time</div>`;
+    <div class="stamp">${all.count} shells all time</div>
+
+    <div class="month-block">
+      <div class="stats-head">
+        <span class="stats-title">Focus heatmap</span>
+        <div class="month-nav">
+          <button type="button" class="month-step" data-month-nav="-1" aria-label="Previous month">${ICON.chevronLeft}</button>
+          <span class="month-label" aria-live="polite">${monthName}</span>
+          <button type="button" class="month-step" data-month-nav="1" aria-label="Next month" ${onCurrentMonth ? "disabled" : ""}>${ICON.chevronRight}</button>
+        </div>
+      </div>
+      <div class="heatmap" role="img" aria-label="${monthName}: ${shellLabel(month.count)}, ${formatMinutes(month.minutes)} focused">
+        <div class="heat-weekdays" aria-hidden="true">${["M", "T", "W", "T", "F", "S", "S"]
+          .map((day) => `<span>${day}</span>`)
+          .join("")}</div>
+        <div class="heat-grid">${blanks.join("")}${heatCells.join("")}</div>
+      </div>
+      <div class="month-foot">
+        <span class="month-summary">${monthSummary}</span>
+        <span class="heat-legend" aria-hidden="true">
+          <span>Less</span>
+          ${[1, 2, 3, 4].map((level) => `<i class="heat-swatch" data-level="${level}"></i>`).join("")}
+          <span>More</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="by-task">
+      <div class="stats-head">
+        <span class="stats-title">By task</span>
+        <span class="stats-sub">all time</span>
+      </div>
+      <ul class="task-stats">${taskRows}</ul>
+    </div>`;
 }
 
 /* ── settings ────────────────────────────────────────── */
@@ -993,6 +1082,23 @@ function wireEvents(): void {
     update((dd) => {
       dd.activeTaskId = next.id;
     });
+  });
+
+  document.getElementById("stats")!.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-month-nav]");
+    if (!btn || btn.disabled) return;
+    const delta = Number(btn.dataset.monthNav);
+    const target = new Date(heatYear, heatMonth + delta, 1);
+    const now = new Date();
+    if (target > new Date(now.getFullYear(), now.getMonth(), 1)) return;
+    heatYear = target.getFullYear();
+    heatMonth = target.getMonth();
+    renderStats();
+    const restored =
+      document.querySelector<HTMLButtonElement>(
+        `#stats [data-month-nav="${delta}"]:not(:disabled)`,
+      ) ?? document.querySelector<HTMLButtonElement>('#stats [data-month-nav="-1"]');
+    restored?.focus();
   });
 
   document.getElementById("settingsBtn")!.addEventListener("click", openSettings);

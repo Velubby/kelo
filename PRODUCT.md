@@ -18,7 +18,7 @@ Primary: knowledge workers and students with wandering attention (the ADHD-frien
 
 ## Product Purpose
 
-Kelo is a small, warm, offline-first Pomodoro desktop app. It follows the Pomodoro Technique with configurable durations, attaches sessions to a lightweight task list, shows honest progress (today, last 7 days, all-time), and communicates timer state through a hand-drawn hermit-crab mascot. Success: a new user completes one full focus→break cycle within 15 seconds of opening the app, and the app is pleasant enough to leave open all day.
+Kelo is a small, warm, offline-first Pomodoro desktop app. It follows the Pomodoro Technique with configurable durations, attaches sessions to a lightweight task list, shows honest progress (today, last 7 days, a monthly heatmap, per-task totals, all-time), and communicates timer state through a hand-drawn hermit-crab mascot. Success: a new user completes one full focus→break cycle within 15 seconds of opening the app, and the app is pleasant enough to leave open all day.
 
 ## Positioning
 
@@ -30,7 +30,7 @@ Daily desktop use (Windows first, cross-platform by nature), alongside real work
 
 ## Capabilities and Constraints
 
-v1 + Tier 3 desktop: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray, an always-on-top mini timer window, and Light / Night Sketch / System themes; seven mascot states; task list with pomodoro estimates; today / 7-day / all-time stats; chime + OS notification; settings. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), fully local. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations, custom palettes.
+v1 + Tier 3 desktop: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray, an always-on-top mini timer window, and Light / Night Sketch / System themes; seven mascot states; task list with pomodoro estimates; today / 7-day / monthly heatmap / per-task / all-time stats; chime + OS notification; settings. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), fully local. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations, custom palettes.
 
 ## Brand Commitments
 

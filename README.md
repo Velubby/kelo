@@ -12,7 +12,7 @@ Built with **Tauri 2 + Vite + vanilla TypeScript**.
 - Pomodoro cycle with configurable focus / short break / long break durations and long-break cadence.
 - Kelo, a hand-drawn hermit crab whose pose and shell color mirror the timer state.
 - Task list with pomodoro estimates; the active task follows the timer.
-- Honest stats: today, last 7 days, all-time.
+- Honest stats: today, last 7 days, a monthly focus heatmap, per-task totals, all-time.
 - System tray with start/pause, reset, mini timer, show, and quit.
 - Always-on-top mini timer window that keeps the countdown visible while the main window is hidden.
 - Light paper and **Night Sketch** dark themes, or follow the system.
@@ -68,7 +68,7 @@ request, plus `cargo check` for the Tauri crate.
 │  ├─ timer.ts        # timestamp-based phase state machine
 │  ├─ tray.ts         # system tray icon, menu and tooltip
 │  ├─ store.ts        # tauri-plugin-store wrapper (localStorage fallback)
-│  ├─ stats.ts        # today / 7-day / all-time derivations
+│  ├─ stats.ts        # today / 7-day / month heatmap / per-task / all-time
 │  ├─ alerts.ts       # Web Audio chime + OS notifications
 │  ├─ theme.ts        # Light / Night / System resolution
 │  ├─ tokens.css      # shared Light + Night Sketch palette
