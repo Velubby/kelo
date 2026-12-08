@@ -28,8 +28,24 @@ export function chime(): void {
   });
 }
 
-export async function notify(title: string, body: string): Promise<boolean> {
-  if (isTauri()) {
+export async function ensureNotificationPermission(): Promise<void> {
+  try {
+    if (isTauri()) {
+      const { isPermissionGranted, requestPermission } = await import(
+        "@tauri-apps/plugin-notification"
+      );
+      if (!(await isPermissionGranted())) await requestPermission();
+      return;
+    }
+    if ("Notification" in window && Notification.permission === "default") {
+      await Notification.requestPermission();
+    }
+  } catch {
+    // Permission prompts can fail (no window, denied by policy); the app stays usable.
+  }
+}
+
+export async function notify(title: string, body: string): Promise<boolean> {  if (isTauri()) {
     const { isPermissionGranted, requestPermission, sendNotification } = await import(
       "@tauri-apps/plugin-notification"
     );

@@ -8,7 +8,7 @@ import "./styles.css";
 import { getData, initStore, subscribe, update } from "./store";
 import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
 import { keloSvg } from "./mascot";
-import { chime, notify, primeAudio } from "./alerts";
+import { chime, ensureNotificationPermission, notify, primeAudio } from "./alerts";
 import { allTimeStats, todayStats, weekStats } from "./stats";
 import { DEFAULT_SETTINGS, PHASE_LABEL, PHASE_NOTE, type Phase, type Task } from "./types";
 
@@ -50,6 +50,10 @@ function appTemplate(): string {
     <section class="timer-zone">
       <div class="digits-wrap"><span id="digits" class="digits">25:00</span></div>
       <div id="phaseNote" class="annotation" data-phase="focus">focus</div>
+      <svg id="progressTrail" class="progress-trail" viewBox="0 0 200 8" aria-hidden="true">
+        <path class="track" d="M2 5 Q 25 2 50 4.5 T 100 4 T 150 4.5 T 198 3"/>
+        <path class="fill" pathLength="100" d="M2 5 Q 25 2 50 4.5 T 100 4 T 150 4.5 T 198 3"/>
+      </svg>
       <div id="shellRow" class="shell-row" aria-hidden="true"></div>
     </section>
 
@@ -126,10 +130,19 @@ async function boot(): Promise<void> {
     },
     onFocusEnd: handleFocusEnd,
     onPhaseComplete: handlePhaseComplete,
+    onPersist: (state) => {
+      update((d) => {
+        d.timer = state;
+      });
+    },
   });
-  latest = engine.snapshot();
 
   wireEvents();
+
+  const saved = getData().timer;
+  if (saved) engine.restore(saved);
+  latest = engine.snapshot();
+
   renderTimer(latest);
   renderMascot(latest);
   renderTasks();
@@ -141,6 +154,8 @@ async function boot(): Promise<void> {
     renderStats();
     renderSettings();
   });
+
+  if (new URLSearchParams(location.search).has("settings")) openSettings();
 }
 
 /* ── timer & mascot rendering ─────────────────────────── */
@@ -159,6 +174,10 @@ function renderTimer(snap: TimerSnapshot): void {
   const note = document.getElementById("phaseNote")!;
   note.textContent = PHASE_NOTE[snap.phase];
   note.dataset.phase = snap.phase;
+
+  document.querySelector<HTMLElement>(".timer-zone")!.dataset.phase = snap.phase;
+  const progress = snap.totalMs > 0 ? 1 - snap.remainingMs / snap.totalMs : 0;
+  document.getElementById("progressTrail")!.style.setProperty("--progress", progress.toFixed(4));
 
   const startBtn = document.getElementById("startBtn")!;
   startBtn.textContent =
@@ -205,8 +224,8 @@ function handleFocusEnd(e: FocusEnd): void {
       id: crypto.randomUUID(),
       taskId: d.activeTaskId,
       kind: e.phase,
-      startedAt: Date.now() - e.elapsedSec * 1000,
-      endedAt: Date.now(),
+      startedAt: e.endedAt - e.elapsedSec * 1000,
+      endedAt: e.endedAt,
       durationSec: e.elapsedSec,
       completed: e.completed,
     });
@@ -347,7 +366,9 @@ function renderStats(): void {
 /* ── settings ────────────────────────────────────────── */
 
 function renderSettings(): void {
-  const { settings } = getData();
+  const d = getData();
+  const { settings } = d;
+  const focusSessions = d.sessions.filter((s) => s.kind === "focus" && s.completed).length;
   document.getElementById("settingsBody")!.innerHTML = `
     <h3>Timer</h3>
     ${SETTING_META.map(
@@ -369,7 +390,17 @@ function renderSettings(): void {
     <label class="setting-row">
       <span>Sound</span>
       <input type="checkbox" data-toggle="soundEnabled" ${settings.soundEnabled ? "checked" : ""}>
-    </label>`;
+    </label>
+    <h3>Data</h3>
+    <div class="setting-row"><span>Completed focus sessions</span><output>${focusSessions}</output></div>
+    <div class="setting-row"><span>Tasks</span><output>${d.tasks.length}</output></div>
+    <div class="data-actions">
+      <button type="button" class="data-btn" data-action="export">Export data</button>
+      <button type="button" class="data-btn danger" data-action="clear">Clear all data</button>
+    </div>
+    <div id="exportBox" class="export-box" hidden>
+      <textarea id="exportText" readonly aria-label="Exported JSON"></textarea>
+    </div>`;
 }
 
 function changeSetting(key: NumericSetting, delta: number, min: number, max: number): void {
@@ -384,6 +415,56 @@ function toggleSetting(key: "autoStartNext" | "soundEnabled", value: boolean): v
     d.settings[key] = value;
   });
   engine.applySettings(getData().settings);
+}
+
+async function exportData(): Promise<void> {
+  const json = JSON.stringify(getData(), null, 2);
+  try {
+    await navigator.clipboard.writeText(json);
+    showToast("Backup copied to clipboard.");
+  } catch {
+    const box = document.getElementById("exportBox");
+    const text = document.getElementById("exportText") as HTMLTextAreaElement | null;
+    if (box && text) {
+      box.hidden = false;
+      text.value = json;
+      text.focus();
+      text.select();
+    }
+    showToast("Clipboard unavailable - copy the JSON below.");
+  }
+}
+
+let clearArmed = false;
+let clearTimer: number | undefined;
+
+function handleClearClick(btn: HTMLButtonElement): void {
+  if (!clearArmed) {
+    clearArmed = true;
+    btn.dataset.armed = "true";
+    btn.textContent = "Really clear? Click again";
+    window.clearTimeout(clearTimer);
+    clearTimer = window.setTimeout(() => {
+      clearArmed = false;
+      btn.dataset.armed = "false";
+      btn.textContent = "Clear all data";
+    }, 4000);
+    return;
+  }
+
+  clearArmed = false;
+  window.clearTimeout(clearTimer);
+  update((d) => {
+    d.tasks = [];
+    d.sessions = [];
+    d.activeTaskId = null;
+    d.timer = null;
+    d.settings = { ...DEFAULT_SETTINGS };
+  });
+  engine.applySettings(getData().settings);
+  engine.selectPhase("focus");
+  closeSettings();
+  showToast("All data cleared.");
 }
 
 function openSettings(): void {
@@ -422,6 +503,7 @@ function hideToast(): void {
 function wireEvents(): void {
   document.getElementById("startBtn")!.addEventListener("click", () => {
     primeAudio();
+    void ensureNotificationPermission();
     engine.toggle();
   });
   document.getElementById("resetBtn")!.addEventListener("click", () => engine.reset());
@@ -491,11 +573,17 @@ function wireEvents(): void {
   document.getElementById("scrim")!.addEventListener("click", closeSettings);
 
   document.getElementById("settingsBody")!.addEventListener("click", (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-setting]");
-    if (!btn) return;
-    const meta = SETTING_META.find((m) => m.key === btn.dataset.setting);
-    if (!meta) return;
-    changeSetting(meta.key, Number(btn.dataset.delta), meta.min, meta.max);
+    const target = e.target as HTMLElement;
+    const btn = target.closest<HTMLButtonElement>("[data-setting]");
+    if (btn) {
+      const meta = SETTING_META.find((m) => m.key === btn.dataset.setting);
+      if (meta) changeSetting(meta.key, Number(btn.dataset.delta), meta.min, meta.max);
+      return;
+    }
+    const action = target.closest<HTMLButtonElement>("[data-action]");
+    if (!action) return;
+    if (action.dataset.action === "export") void exportData();
+    if (action.dataset.action === "clear") handleClearClick(action);
   });
 
   document.getElementById("settingsBody")!.addEventListener("change", (e) => {
@@ -517,6 +605,7 @@ function wireEvents(): void {
     if (e.code === "Space") {
       e.preventDefault();
       primeAudio();
+      void ensureNotificationPermission();
       engine.toggle();
     } else if (e.key === "r" || e.key === "R") {
       engine.reset();

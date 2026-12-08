@@ -28,12 +28,22 @@ export interface Settings {
   soundEnabled: boolean;
 }
 
+export interface TimerState {
+  phase: Phase;
+  status: "idle" | "running" | "paused";
+  remainingMs: number;
+  endAt: number;
+  totalMs: number;
+  completedInSet: number;
+}
+
 export interface AppData {
   schemaVersion: 1;
   tasks: Task[];
   sessions: SessionRecord[];
   settings: Settings;
   activeTaskId: string | null;
+  timer: TimerState | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

@@ -198,6 +198,8 @@ Text-only segmented control (`Focus`, `Short break`, `Long break`). Active = `--
 ### Timer display
 `display-xl` digits in `--ink` on a `--tomato-tint` wash block (rotated −1°), `tabular-nums`. Below: phase name in Caveat, colored by phase (`--tomato` / `--sea`). Cycle indicator: four 14 px shell glyphs; filled = completed focus in the set, outline = remaining.
 
+**Progress trail:** a 180 px wobbly line between the phase note and the shell row. Dashed `--line` track, solid phase-colored fill advancing left→right as the session elapses (SVG `pathLength=100`, `stroke-dashoffset` driven by a `--progress` custom property). It is the session's remaining-time cue, not a loading spinner.
+
 ### Buttons
 - **Primary (Start/Pause):** paper-raised fill, 2 px ink border, wobbly radius, Karla 700 15 px, padding 10×20. Pressed: translateY(1px) with `--paper-sunk` fill. No shadow.
 - **Secondary icon (Reset/Skip):** 36×36 square, ink stroke icon, wobbly radius, no shadow. Pressed: paper-sunk fill.
@@ -275,3 +277,5 @@ Tone rules: sentence case, no emoji in UI, no shaming ("You haven't focused yet"
 | D8 | No framework (vanilla TS) | Small app, few views; keeps startup fast and code legible |
 | D9 | Zine Shelf register (variant C) chosen from the style exploration | The user picked the boldest volume; the app commits to heavy ink frames, oversized numerals on a tomato wash, and big stamps |
 | D10 | Long-break pose redrawn as its own composition | The first transform-based version read as a squashed crab with a floating leaf; the dedicated sunbathing scene matches the description and the state |
+| D11 | Progress trail under the timer | Gives the running session a felt sense of progress without adding a ring or a chart; phase-colored so it doubles as state |
+| D12 | Timer state persisted across restarts | Closing the window should not throw away a running pomodoro; the absolute end time keeps the countdown honest while the app is closed |

@@ -82,6 +82,7 @@ The timer is a cycle of focus and break phases following the Pomodoro Technique.
 - F1.8 `Space` toggles start/pause when the timer is not being edited elsewhere in the UI.
 - F1.9 Remaining time is shown in the window title (`25:00 · Focus`), updating at least once per second.
 - F1.10 Timer accuracy is timestamp-based (store phase end time, compute remaining on tick). It must not drift after pause/resume or window sleep.
+- F1.11 The timer state survives app restarts: a running phase resumes from its absolute end time, a paused phase resumes where it stopped, and a phase whose time elapsed while the app was closed completes on reopen and is recorded at its scheduled end time.
 
 **Acceptance criteria**
 
@@ -240,6 +241,16 @@ type StoreShape = {
   sessions: SessionRecord[];
   settings: Settings;
   activeTaskId: string | null;
+  timer: TimerState | null; // persisted clock state, restored on launch
+};
+
+type TimerState = {
+  phase: Phase;
+  status: "idle" | "running" | "paused";
+  remainingMs: number;
+  endAt: number;       // absolute epoch ms while running
+  totalMs: number;
+  completedInSet: number;
 };
 ```
 

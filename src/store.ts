@@ -21,6 +21,7 @@ export function defaultData(): AppData {
     sessions: [],
     settings: { ...DEFAULT_SETTINGS },
     activeTaskId: null,
+    timer: null,
   };
 }
 
@@ -31,6 +32,7 @@ function migrate(raw: Partial<AppData>): AppData {
     settings: { ...DEFAULT_SETTINGS, ...raw.settings },
     tasks: raw.tasks ?? [],
     sessions: raw.sessions ?? [],
+    timer: raw.timer ?? null,
   };
 }
 

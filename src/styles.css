@@ -211,6 +211,40 @@ input {
   height: 14px;
 }
 
+/* ── progress trail ───────────────────────────────── */
+
+.progress-trail {
+  display: block;
+  width: 180px;
+  height: 8px;
+  margin: 8px auto 0;
+  overflow: visible;
+  color: var(--tomato);
+}
+
+.timer-zone[data-phase="shortBreak"] .progress-trail,
+.timer-zone[data-phase="longBreak"] .progress-trail {
+  color: var(--sea);
+}
+
+.progress-trail .track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+  stroke-linecap: round;
+}
+
+.progress-trail .fill {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--progress, 0) * 100);
+  transition: stroke-dashoffset 0.3s linear;
+}
+
 .shell-glyph {
   flex: none;
 }
@@ -930,6 +964,60 @@ input {
   text-decoration: underline;
   cursor: pointer;
   padding: 0;
+}
+
+.setting-row output {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.data-btn {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: 7px 9px 6px 10px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.data-btn:hover {
+  background: var(--paper-sunk);
+}
+
+.data-btn.danger {
+  color: var(--tomato-deep);
+  border-color: var(--tomato-deep);
+}
+
+.data-btn.danger[data-armed="true"] {
+  background: var(--tomato-tint);
+}
+
+.export-box {
+  margin-top: 10px;
+}
+
+.export-box textarea {
+  width: 100%;
+  height: 140px;
+  font-family: ui-monospace, "Cascadia Mono", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1.5px dashed var(--ink-soft);
+  border-radius: 6px 9px 5px 10px;
+  padding: 8px;
+  resize: vertical;
 }
 
 /* ── toast ───────────────────────────────────────── */
