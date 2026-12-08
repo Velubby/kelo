@@ -1,0 +1,69 @@
+# Kelo
+
+> Focus, one shell at a time.
+
+Kelo is a small, warm, offline-first Pomodoro timer for the desktop. Its mascot,
+Kelo the hermit crab, lives in a tomato shell and mirrors the timer state.
+
+Built with **Tauri 2 + Vite + vanilla TypeScript**.
+
+## Docs
+
+- [PRD.md](./PRD.md) - product requirements, features, acceptance criteria
+- [DESIGN.md](./DESIGN.md) - visual system (Sketchbook Ink / Zine Shelf register)
+- [PRODUCT.md](./PRODUCT.md) - product truth for the Impeccable design skill
+
+## Run it
+
+Requirements: Node 20+, Rust (stable, MSVC toolchain), and the Tauri prerequisites
+(WebView2 on Windows).
+
+```bash
+npm install
+npm run tauri dev      # desktop app (compiles Rust on first run)
+npm run dev           # browser-only UI at http://localhost:1420 (store falls back to localStorage)
+```
+
+## Build
+
+```bash
+npm run tauri build   # installer in src-tauri/target/release/bundle
+```
+
+## Project layout
+
+```
+├─ index.html
+├─ src/
+│  ├─ main.ts        # wiring + rendering
+│  ├─ timer.ts       # timestamp-based phase state machine
+│  ├─ store.ts       # tauri-plugin-store wrapper (localStorage fallback)
+│  ├─ stats.ts       # today / 7-day / all-time derivations
+│  ├─ alerts.ts      # Web Audio chime + OS notifications
+│  ├─ mascot.ts      # Kelo SVG
+│  ├─ types.ts
+│  └─ styles.css
+├─ src-tauri/
+│  ├─ src/lib.rs     # Tauri builder + plugins
+│  ├─ src/main.rs
+│  ├─ Cargo.toml
+│  ├─ tauri.conf.json
+│  └─ capabilities/default.json
+└─ design/
+   └─ style-exploration.html
+```
+
+## Shortcuts
+
+| Key | Action |
+|---|---|
+| `Space` | Start / pause |
+| `R` | Reset current phase (abandons a running focus session) |
+| `S` | Skip phase |
+| `Esc` | Close settings |
+
+## Notes
+
+- Data lives locally: `kelo.json` in the app data directory (via the store plugin).
+- Only completed focus sessions count toward stats.
+- UI copy is English in v1, structured for localization.

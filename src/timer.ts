@@ -1,0 +1,186 @@
+import type { Phase, Settings } from "./types";
+
+export type TimerStatus = "idle" | "running" | "paused";
+
+export interface TimerSnapshot {
+  phase: Phase;
+  status: TimerStatus;
+  remainingMs: number;
+  totalMs: number;
+  completedInSet: number;
+}
+
+export interface FocusEnd {
+  phase: Phase;
+  completed: boolean;
+  elapsedSec: number;
+}
+
+export interface TimerEvents {
+  onTick: (s: TimerSnapshot) => void;
+  onFocusEnd: (e: FocusEnd) => void;
+  onPhaseComplete: (finished: Phase, next: Phase) => void;
+}
+
+const TICK_MS = 250;
+
+export class TimerEngine {
+  private settings: Settings;
+  private events: TimerEvents;
+  private phase: Phase = "focus";
+  private status: TimerStatus = "idle";
+  private totalMs: number;
+  private remainingMs: number;
+  private endAt = 0;
+  private interval: number | undefined;
+  private completedInSet = 0;
+  private listeners = new Set<(s: TimerSnapshot) => void>();
+
+  constructor(settings: Settings, events: TimerEvents) {
+    this.settings = { ...settings };
+    this.events = events;
+    this.totalMs = this.durationFor("focus");
+    this.remainingMs = this.totalMs;
+  }
+
+  durationFor(phase: Phase): number {
+    const s = this.settings;
+    const min =
+      phase === "focus" ? s.focusMin : phase === "shortBreak" ? s.shortBreakMin : s.longBreakMin;
+    return min * 60_000;
+  }
+
+  snapshot(): TimerSnapshot {
+    return {
+      phase: this.phase,
+      status: this.status,
+      remainingMs: Math.max(0, this.remainingMs),
+      totalMs: this.totalMs,
+      completedInSet: this.completedInSet,
+    };
+  }
+
+  subscribe(fn: (s: TimerSnapshot) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    const snap = this.snapshot();
+    this.listeners.forEach((fn) => fn(snap));
+    this.events.onTick(snap);
+  }
+
+  start(): void {
+    if (this.status === "running") return;
+    if (this.remainingMs <= 0) this.remainingMs = this.totalMs;
+    this.endAt = Date.now() + this.remainingMs;
+    this.status = "running";
+    this.interval = window.setInterval(() => this.tick(), TICK_MS);
+    this.emit();
+  }
+
+  pause(): void {
+    if (this.status !== "running") return;
+    this.remainingMs = Math.max(0, this.endAt - Date.now());
+    this.clearInterval();
+    this.status = "paused";
+    this.emit();
+  }
+
+  toggle(): void {
+    if (this.status === "running") this.pause();
+    else this.start();
+  }
+
+  private tick(): void {
+    const remaining = this.endAt - Date.now();
+    if (remaining <= 0) {
+      this.remainingMs = 0;
+      this.complete();
+      return;
+    }
+    this.remainingMs = remaining;
+    this.emit();
+  }
+
+  private complete(): void {
+    this.clearInterval();
+    const finished = this.phase;
+
+    if (finished === "focus") {
+      this.completedInSet += 1;
+      this.events.onFocusEnd({
+        phase: finished,
+        completed: true,
+        elapsedSec: Math.round(this.totalMs / 1000),
+      });
+      const next: Phase =
+        this.completedInSet >= this.settings.longBreakEvery ? "longBreak" : "shortBreak";
+      this.setPhaseInternal(next);
+      this.events.onPhaseComplete(finished, next);
+    } else {
+      if (finished === "longBreak") this.completedInSet = 0;
+      this.setPhaseInternal("focus");
+      this.events.onPhaseComplete(finished, "focus");
+    }
+
+    if (this.settings.autoStartNext) this.start();
+    else this.emit();
+  }
+
+  reset(): void {
+    if (this.status !== "idle" && this.phase === "focus") {
+      this.events.onFocusEnd({
+        phase: this.phase,
+        completed: false,
+        elapsedSec: Math.round((this.totalMs - this.remainingMs) / 1000),
+      });
+    }
+    this.clearInterval();
+    this.status = "idle";
+    this.totalMs = this.durationFor(this.phase);
+    this.remainingMs = this.totalMs;
+    this.emit();
+  }
+
+  skip(): void {
+    this.clearInterval();
+    const finished = this.phase;
+    if (finished === "longBreak") this.completedInSet = 0;
+    const next: Phase = finished === "focus" ? "shortBreak" : "focus";
+    this.setPhaseInternal(next);
+    this.events.onPhaseComplete(finished, next);
+    this.emit();
+  }
+
+  selectPhase(phase: Phase): void {
+    if (this.status === "running") return;
+    this.clearInterval();
+    this.setPhaseInternal(phase);
+    this.emit();
+  }
+
+  applySettings(settings: Settings): void {
+    this.settings = { ...settings };
+    if (this.status === "idle") {
+      this.totalMs = this.durationFor(this.phase);
+      this.remainingMs = this.totalMs;
+      this.emit();
+    }
+  }
+
+  private setPhaseInternal(phase: Phase): void {
+    this.phase = phase;
+    this.totalMs = this.durationFor(phase);
+    this.remainingMs = this.totalMs;
+    this.status = "idle";
+  }
+
+  private clearInterval(): void {
+    if (this.interval !== undefined) {
+      window.clearInterval(this.interval);
+      this.interval = undefined;
+    }
+  }
+}

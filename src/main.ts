@@ -1,0 +1,531 @@
+import "@fontsource/karla/latin-400.css";
+import "@fontsource/karla/latin-700.css";
+import "@fontsource/fredoka/latin-600.css";
+import "@fontsource/caveat/latin-400.css";
+import "@fontsource/caveat/latin-600.css";
+import "./styles.css";
+
+import { getData, initStore, subscribe, update } from "./store";
+import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
+import { keloSvg } from "./mascot";
+import { chime, notify, primeAudio } from "./alerts";
+import { allTimeStats, todayStats, weekStats } from "./stats";
+import { DEFAULT_SETTINGS, PHASE_LABEL, PHASE_NOTE, type Phase, type Task } from "./types";
+
+/* ── drawn pieces ─────────────────────────────────────── */
+
+const ICON = {
+  gear: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.4M12 18.4v2.4M3.2 12h2.4M18.4 12h2.4M5.8 5.8l1.7 1.7M16.5 16.5l1.7 1.7M18.2 5.8l-1.7 1.7M7.5 16.5l-1.7 1.7"/></svg>`,
+  reset: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v5h5"/></svg>`,
+  skip: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6 L12 12 L5 18 Z"/><path d="M12 6 L19 12 L12 18 Z"/><path d="M21 6v12"/></svg>`,
+  plus: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
+  trash: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 h14 M9 7 V4.5 h6 V7 M7 7 l1 13 h8 l1-13 M10.5 10.5 v6 M13.5 10.5 v6"/></svg>`,
+  check: `<svg class="icon tiny" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 Q4 8 5.5 10 Q7.5 5 10 2.5"/></svg>`,
+  close: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 l12 12 M18 6 L6 18"/></svg>`,
+};
+
+const SQUIGGLE = `<svg class="squiggle" viewBox="0 0 64 6" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4 Q9 1 17 3.5 T33 3 T49 3.5 T63 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+
+const MARKER = `<svg class="marker" viewBox="0 0 8 10" aria-hidden="true"><path d="M1 1 L7 5 L1 9 Z" fill="currentColor"/></svg>`;
+
+/* ── template ─────────────────────────────────────────── */
+
+function appTemplate(): string {
+  return `
+  <div class="app">
+    <header class="app-head">
+      <span class="wordmark">Kelo<span>.</span></span>
+      <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings">${ICON.gear}</button>
+    </header>
+
+    <nav class="tabs" id="phaseTabs" aria-label="Phase">
+      ${(["focus", "shortBreak", "longBreak"] as Phase[])
+        .map(
+          (p) =>
+            `<button class="tab" type="button" data-phase="${p}">${PHASE_LABEL[p]}${SQUIGGLE}</button>`,
+        )
+        .join("")}
+    </nav>
+
+    <section class="timer-zone">
+      <div class="digits-wrap"><span id="digits" class="digits">25:00</span></div>
+      <div id="phaseNote" class="annotation" data-phase="focus">focus</div>
+      <div id="shellRow" class="shell-row" aria-hidden="true"></div>
+    </section>
+
+    <section id="stage" class="stage" data-state="idle">${keloSvg()}</section>
+
+    <div class="controls">
+      <button id="startBtn" class="btn-primary" type="button">Start</button>
+      <button id="resetBtn" class="icon-square" type="button" aria-label="Reset timer">${ICON.reset}</button>
+      <button id="skipBtn" class="icon-square" type="button" aria-label="Skip phase">${ICON.skip}</button>
+    </div>
+
+    <div id="activeTask" class="active-task" data-empty="true"></div>
+
+    <hr class="divider">
+
+    <section class="tasks">
+      <div class="section-head"><span>Tasks</span><span id="taskCount" class="task-count"></span></div>
+      <form id="taskForm" class="task-form">
+        <input id="taskInput" type="text" placeholder="What are you working on?" maxlength="120" autocomplete="off">
+        <input id="taskEstimate" class="estimate-input" type="number" min="1" max="12" value="1" aria-label="Estimated pomodoros">
+        <button class="icon-btn" type="submit" aria-label="Add task">${ICON.plus}</button>
+      </form>
+      <ul id="taskList" class="task-list"></ul>
+    </section>
+
+    <section id="stats" class="stats"></section>
+  </div>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="settingsSheet" class="sheet" hidden aria-label="Settings">
+    <div class="sheet-head">
+      <h2>Settings</h2>
+      <button id="closeSettings" class="icon-btn" type="button" aria-label="Close settings">${ICON.close}</button>
+    </div>
+    <div id="settingsBody" class="sheet-body"></div>
+    <button id="resetSettings" class="link-btn" type="button">Reset to defaults</button>
+  </aside>
+
+  <div id="toast" class="toast" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction" class="toast-action" type="button" hidden></button>
+  </div>`;
+}
+
+/* ── state ────────────────────────────────────────────── */
+
+let engine!: TimerEngine;
+let latest!: TimerSnapshot;
+let transientState: string | null = null;
+let transientTimeout: number | undefined;
+let lastDeleted: { task: Task; index: number } | null = null;
+let toastTimer: number | undefined;
+
+type NumericSetting = "focusMin" | "shortBreakMin" | "longBreakMin" | "longBreakEvery";
+
+const SETTING_META: { key: NumericSetting; label: string; min: number; max: number; step: number }[] = [
+  { key: "focusMin", label: "Focus", min: 5, max: 120, step: 5 },
+  { key: "shortBreakMin", label: "Short break", min: 1, max: 30, step: 1 },
+  { key: "longBreakMin", label: "Long break", min: 5, max: 60, step: 5 },
+  { key: "longBreakEvery", label: "Long break every", min: 2, max: 8, step: 1 },
+];
+
+/* ── boot ────────────────────────────────────────────── */
+
+async function boot(): Promise<void> {
+  await initStore();
+  document.getElementById("app")!.innerHTML = appTemplate();
+
+  engine = new TimerEngine(getData().settings, {
+    onTick: (snap) => {
+      latest = snap;
+      renderTimer(snap);
+      renderMascot(snap);
+    },
+    onFocusEnd: handleFocusEnd,
+    onPhaseComplete: handlePhaseComplete,
+  });
+  latest = engine.snapshot();
+
+  wireEvents();
+  renderTimer(latest);
+  renderMascot(latest);
+  renderTasks();
+  renderStats();
+  renderSettings();
+
+  subscribe(() => {
+    renderTasks();
+    renderStats();
+    renderSettings();
+  });
+}
+
+/* ── timer & mascot rendering ─────────────────────────── */
+
+function formatTime(ms: number): string {
+  const total = Math.ceil(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function renderTimer(snap: TimerSnapshot): void {
+  const text = formatTime(snap.remainingMs);
+  document.getElementById("digits")!.textContent = text;
+
+  const note = document.getElementById("phaseNote")!;
+  note.textContent = PHASE_NOTE[snap.phase];
+  note.dataset.phase = snap.phase;
+
+  const startBtn = document.getElementById("startBtn")!;
+  startBtn.textContent =
+    snap.status === "running" ? "Pause" : snap.status === "paused" ? "Resume" : "Start";
+
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.phase === snap.phase);
+  });
+
+  const every = Math.min(getData().settings.longBreakEvery, 8);
+  document.getElementById("shellRow")!.innerHTML = Array.from({ length: every }, (_, i) =>
+    shellGlyph(i < snap.completedInSet),
+  ).join("");
+
+  document.title = `${text} · ${PHASE_LABEL[snap.phase]}`;
+}
+
+function mascotState(snap: TimerSnapshot): string {
+  if (transientState) return transientState;
+  if (snap.status === "paused") return "paused";
+  if (snap.phase === "focus") return snap.status === "running" ? "focus" : "idle";
+  return snap.phase;
+}
+
+function renderMascot(snap: TimerSnapshot): void {
+  document.getElementById("stage")!.dataset.state = mascotState(snap);
+}
+
+function setTransient(state: string, ms: number): void {
+  transientState = state;
+  window.clearTimeout(transientTimeout);
+  renderMascot(latest);
+  transientTimeout = window.setTimeout(() => {
+    transientState = null;
+    renderMascot(latest);
+  }, ms);
+}
+
+/* ── session events ───────────────────────────────────── */
+
+function handleFocusEnd(e: FocusEnd): void {
+  update((d) => {
+    d.sessions.push({
+      id: crypto.randomUUID(),
+      taskId: d.activeTaskId,
+      kind: e.phase,
+      startedAt: Date.now() - e.elapsedSec * 1000,
+      endedAt: Date.now(),
+      durationSec: e.elapsedSec,
+      completed: e.completed,
+    });
+    if (e.completed && d.activeTaskId) {
+      const task = d.tasks.find((t) => t.id === d.activeTaskId);
+      if (task && !task.done) task.completed = Math.min(task.estimate, task.completed + 1);
+    }
+  });
+}
+
+function handlePhaseComplete(finished: Phase, next: Phase): void {
+  const { settings } = getData();
+  if (settings.soundEnabled) chime();
+
+  const title = finished === "focus" ? "Focus done" : "Break's over";
+  const body =
+    finished === "focus"
+      ? `Time for a ${PHASE_LABEL[next].toLowerCase()}.`
+      : "Ready for the next focus session?";
+  void notify(title, body).then((ok) => {
+    if (!ok) showToast("Notifications are off — the timer still runs.");
+  });
+
+  const upgraded =
+    finished === "focus" && engine.snapshot().completedInSet >= settings.longBreakEvery;
+  setTransient(upgraded ? "upgrade" : "complete", upgraded ? 2200 : 1400);
+}
+
+/* ── tasks ────────────────────────────────────────────── */
+
+function escapeHtml(s: string): string {
+  const map: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+  return s.replace(/[&<>"']/g, (c) => map[c] ?? c);
+}
+
+function shellGlyph(filled: boolean): string {
+  return `<svg class="shell-glyph" viewBox="0 0 14 14" aria-hidden="true">
+    <circle cx="7" cy="8" r="4.6" ${
+      filled ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.3"'
+    }/>
+    <path d="M7 3.4 V1.6 M5.5 2.4 q1.5 1.2 3 0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function estimateGlyphs(done: number, estimate: number): string {
+  const shown = Math.min(estimate, 8);
+  let out = "";
+  for (let i = 0; i < shown; i++) out += shellGlyph(i < done);
+  if (estimate > 8) out += `<span class="more">+${estimate - 8}</span>`;
+  return out;
+}
+
+function taskRow(t: Task): string {
+  const active = getData().activeTaskId === t.id;
+  return `<li class="task-item${t.done ? " done" : ""}${active ? " active" : ""}">
+    <button class="checkbox${t.done ? " checked" : ""}" type="button" data-action="toggle" data-id="${t.id}"
+      aria-label="${t.done ? "Mark as not done" : "Mark as done"}">${t.done ? ICON.check : ""}</button>
+    <button class="task-title" type="button" data-action="activate" data-id="${t.id}"
+      title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</button>
+    <span class="est" aria-hidden="true">${estimateGlyphs(t.completed, t.estimate)}</span>
+    <button class="task-delete" type="button" data-action="delete" data-id="${t.id}" aria-label="Delete task">${ICON.trash}</button>
+  </li>`;
+}
+
+function renderTasks(): void {
+  const d = getData();
+  const open = d.tasks.filter((t) => !t.done).length;
+  document.getElementById("taskCount")!.textContent = open ? `${open} open` : "";
+
+  document.getElementById("taskList")!.innerHTML = d.tasks.length
+    ? d.tasks.map(taskRow).join("")
+    : `<li class="task-empty">Nothing on the list. Add one small thing.</li>`;
+
+  const active = d.tasks.find((t) => t.id === d.activeTaskId);
+  const chip = document.getElementById("activeTask")!;
+  if (active) {
+    chip.dataset.empty = "false";
+    chip.innerHTML = `<span class="name">${MARKER}${escapeHtml(active.title)}</span>
+      <span class="mini-shells" aria-hidden="true">${estimateGlyphs(active.completed, active.estimate)}</span>`;
+  } else {
+    chip.dataset.empty = "true";
+    chip.innerHTML = `<span class="name">No task selected — click a task to focus on it.</span>`;
+  }
+}
+
+function deleteTask(id: string): void {
+  const d = getData();
+  const index = d.tasks.findIndex((t) => t.id === id);
+  if (index < 0) return;
+  lastDeleted = { task: d.tasks[index], index };
+  update((dd) => {
+    dd.tasks.splice(index, 1);
+    if (dd.activeTaskId === id) dd.activeTaskId = null;
+  });
+  showToast("Task deleted.", "Undo", () => {
+    if (!lastDeleted) return;
+    const { task, index: i } = lastDeleted;
+    update((dd) => dd.tasks.splice(Math.min(i, dd.tasks.length), 0, task));
+    lastDeleted = null;
+  });
+}
+
+/* ── stats ───────────────────────────────────────────── */
+
+function renderStats(): void {
+  const d = getData();
+  const today = todayStats(d.sessions);
+  const week = weekStats(d.sessions);
+  const all = allTimeStats(d.sessions);
+  const max = Math.max(1, ...week.map((w) => w.minutes));
+
+  const bars = week
+    .map((w) => {
+      const h = w.minutes > 0 ? Math.max(6, Math.round((w.minutes / max) * 46)) : 3;
+      const label = w.date.toLocaleDateString("en-US", { weekday: "narrow" });
+      return `<div class="day${w.isToday ? " today" : ""}" title="${w.minutes} min">
+        <div class="bar" style="height:${h}px"></div>
+        <span class="label">${label}</span>
+      </div>`;
+    })
+    .join("");
+
+  document.getElementById("stats")!.innerHTML = `
+    <div class="today-line">
+      <span>Today</span>
+      <span><strong>${today.count} ${today.count === 1 ? "shell" : "shells"}</strong> · ${today.minutes} min</span>
+    </div>
+    <div class="week" aria-hidden="true">${bars}</div>
+    <div class="stamp">${all.count} shells all time</div>`;
+}
+
+/* ── settings ────────────────────────────────────────── */
+
+function renderSettings(): void {
+  const { settings } = getData();
+  document.getElementById("settingsBody")!.innerHTML = `
+    <h3>Timer</h3>
+    ${SETTING_META.map(
+      (m) => `
+      <div class="setting-row">
+        <span>${m.label}</span>
+        <div class="stepper">
+          <button type="button" data-setting="${m.key}" data-delta="${-m.step}" aria-label="Decrease ${m.label}">−</button>
+          <output>${settings[m.key]}</output>
+          <button type="button" data-setting="${m.key}" data-delta="${m.step}" aria-label="Increase ${m.label}">+</button>
+        </div>
+      </div>`,
+    ).join("")}
+    <h3>Behavior</h3>
+    <label class="setting-row">
+      <span>Auto-start next phase</span>
+      <input type="checkbox" data-toggle="autoStartNext" ${settings.autoStartNext ? "checked" : ""}>
+    </label>
+    <label class="setting-row">
+      <span>Sound</span>
+      <input type="checkbox" data-toggle="soundEnabled" ${settings.soundEnabled ? "checked" : ""}>
+    </label>`;
+}
+
+function changeSetting(key: NumericSetting, delta: number, min: number, max: number): void {
+  update((d) => {
+    d.settings[key] = Math.min(max, Math.max(min, d.settings[key] + delta));
+  });
+  engine.applySettings(getData().settings);
+}
+
+function toggleSetting(key: "autoStartNext" | "soundEnabled", value: boolean): void {
+  update((d) => {
+    d.settings[key] = value;
+  });
+  engine.applySettings(getData().settings);
+}
+
+function openSettings(): void {
+  document.getElementById("settingsSheet")!.hidden = false;
+  document.getElementById("scrim")!.hidden = false;
+}
+
+function closeSettings(): void {
+  document.getElementById("settingsSheet")!.hidden = true;
+  document.getElementById("scrim")!.hidden = true;
+}
+
+/* ── toast ──────────────────────────────────────────── */
+
+function showToast(text: string, actionLabel?: string, action?: () => void): void {
+  const toast = document.getElementById("toast")!;
+  const actionBtn = document.getElementById("toastAction") as HTMLButtonElement;
+  document.getElementById("toastText")!.textContent = text;
+  actionBtn.hidden = !actionLabel;
+  actionBtn.textContent = actionLabel ?? "";
+  actionBtn.onclick = () => {
+    action?.();
+    hideToast();
+  };
+  toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(hideToast, 4500);
+}
+
+function hideToast(): void {
+  document.getElementById("toast")!.hidden = true;
+}
+
+/* ── events ─────────────────────────────────────────── */
+
+function wireEvents(): void {
+  document.getElementById("startBtn")!.addEventListener("click", () => {
+    primeAudio();
+    engine.toggle();
+  });
+  document.getElementById("resetBtn")!.addEventListener("click", () => engine.reset());
+  document.getElementById("skipBtn")!.addEventListener("click", () => engine.skip());
+
+  document.getElementById("phaseTabs")!.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-phase]");
+    if (btn) engine.selectPhase(btn.dataset.phase as Phase);
+  });
+
+  document.getElementById("taskForm")!.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = document.getElementById("taskInput") as HTMLInputElement;
+    const est = document.getElementById("taskEstimate") as HTMLInputElement;
+    const title = input.value.trim();
+    if (!title) return;
+    const estimate = Math.min(12, Math.max(1, Number(est.value) || 1));
+    update((d) => {
+      const task: Task = {
+        id: crypto.randomUUID(),
+        title,
+        estimate,
+        completed: 0,
+        done: false,
+        createdAt: Date.now(),
+      };
+      d.tasks.unshift(task);
+      if (!d.activeTaskId) d.activeTaskId = task.id;
+    });
+    input.value = "";
+    est.value = "1";
+    input.focus();
+  });
+
+  document.getElementById("taskList")!.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-action]");
+    if (!btn) return;
+    const id = btn.dataset.id!;
+    const action = btn.dataset.action;
+    if (action === "toggle") {
+      update((d) => {
+        const t = d.tasks.find((x) => x.id === id);
+        if (t) t.done = !t.done;
+      });
+    } else if (action === "activate") {
+      update((d) => {
+        d.activeTaskId = d.activeTaskId === id ? null : id;
+      });
+    } else if (action === "delete") {
+      deleteTask(id);
+    }
+  });
+
+  document.getElementById("activeTask")!.addEventListener("click", () => {
+    const d = getData();
+    const open = d.tasks.filter((t) => !t.done);
+    if (!open.length) return;
+    const i = open.findIndex((t) => t.id === d.activeTaskId);
+    const next = open[(i + 1) % open.length];
+    update((dd) => {
+      dd.activeTaskId = next.id;
+    });
+  });
+
+  document.getElementById("settingsBtn")!.addEventListener("click", openSettings);
+  document.getElementById("closeSettings")!.addEventListener("click", closeSettings);
+  document.getElementById("scrim")!.addEventListener("click", closeSettings);
+
+  document.getElementById("settingsBody")!.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-setting]");
+    if (!btn) return;
+    const meta = SETTING_META.find((m) => m.key === btn.dataset.setting);
+    if (!meta) return;
+    changeSetting(meta.key, Number(btn.dataset.delta), meta.min, meta.max);
+  });
+
+  document.getElementById("settingsBody")!.addEventListener("change", (e) => {
+    const input = e.target as HTMLInputElement;
+    if (input.dataset.toggle === "autoStartNext") toggleSetting("autoStartNext", input.checked);
+    if (input.dataset.toggle === "soundEnabled") toggleSetting("soundEnabled", input.checked);
+  });
+
+  document.getElementById("resetSettings")!.addEventListener("click", () => {
+    update((d) => {
+      d.settings = { ...DEFAULT_SETTINGS };
+    });
+    engine.applySettings(getData().settings);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const target = e.target as HTMLElement;
+    if (target.matches("input, textarea, select")) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      primeAudio();
+      engine.toggle();
+    } else if (e.key === "r" || e.key === "R") {
+      engine.reset();
+    } else if (e.key === "s" || e.key === "S") {
+      engine.skip();
+    } else if (e.key === "Escape") {
+      closeSettings();
+    }
+  });
+}
+
+void boot();

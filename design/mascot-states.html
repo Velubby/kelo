@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kelo · mascot states</title>
+  <link rel="stylesheet" href="/src/styles.css">
+  <style>
+    body { background: var(--desk); }
+    .gallery { max-width: 1180px; margin: 0 auto; padding: 40px 28px 64px; }
+    .gallery h1 { font-family: "Fredoka", ui-rounded, sans-serif; font-weight: 600; font-size: 30px; margin: 0; }
+    .gallery .sub { font-family: "Caveat", cursive; font-size: 22px; color: var(--ink-soft); margin: 4px 0 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+    .card { margin: 0; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 14px 11px 16px 10px / 10px 15px 9px 14px; padding: 10px 10px 12px; }
+    .card .stage { height: 170px; }
+    .card .kelo { width: 165px; }
+    .card figcaption { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-soft); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <main class="gallery">
+    <h1>Kelo · state gallery</h1>
+    <p class="sub">Every pose maps to a timer state.</p>
+    <div class="grid" id="grid"></div>
+  </main>
+  <script type="module">
+    import { keloSvg } from "/src/mascot.ts";
+    const states = ["idle", "focus", "paused", "shortBreak", "longBreak", "complete", "upgrade"];
+    document.getElementById("grid").innerHTML = states.map((s) => `
+      <figure class="card">
+        <div class="stage" data-state="${s}">${keloSvg()}</div>
+        <figcaption>${s}</figcaption>
+      </figure>`).join("");
+  </script>
+</body>
+</html>

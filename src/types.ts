@@ -1,0 +1,58 @@
+export type Phase = "focus" | "shortBreak" | "longBreak";
+
+export interface Task {
+  id: string;
+  title: string;
+  estimate: number;
+  completed: number;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface SessionRecord {
+  id: string;
+  taskId: string | null;
+  kind: Phase;
+  startedAt: number;
+  endedAt: number;
+  durationSec: number;
+  completed: boolean;
+}
+
+export interface Settings {
+  focusMin: number;
+  shortBreakMin: number;
+  longBreakMin: number;
+  longBreakEvery: number;
+  autoStartNext: boolean;
+  soundEnabled: boolean;
+}
+
+export interface AppData {
+  schemaVersion: 1;
+  tasks: Task[];
+  sessions: SessionRecord[];
+  settings: Settings;
+  activeTaskId: string | null;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  focusMin: 25,
+  shortBreakMin: 5,
+  longBreakMin: 15,
+  longBreakEvery: 4,
+  autoStartNext: false,
+  soundEnabled: true,
+};
+
+export const PHASE_LABEL: Record<Phase, string> = {
+  focus: "Focus",
+  shortBreak: "Short break",
+  longBreak: "Long break",
+};
+
+export const PHASE_NOTE: Record<Phase, string> = {
+  focus: "focus",
+  shortBreak: "short break",
+  longBreak: "long break",
+};
