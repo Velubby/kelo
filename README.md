@@ -28,9 +28,9 @@ just a quiet place to work.
 Built with **Tauri 2**, **Vite**, and **vanilla TypeScript**. The Windows installer
 is per-user, and updates are signed and checked only when you ask.
 
-> **Status:** v0.1.0, Windows-first. The core timer, tasks, stats, tray, mini
-> timer, themes, and signed updater are in place. Website blocking, accounts, and
-> cloud sync are not part of v1.
+> **Status:** v0.1.1, Windows-first. The core timer, tasks, stats, tray, mini
+> timer, themes, sounds/ambience, backup/restore, and signed updater are in
+> place. Website blocking, accounts, and cloud sync are not part of v1.
 
 ## Features
 
@@ -39,16 +39,20 @@ is per-user, and updates are signed and checked only when you ask.
   timestamp-based accuracy that survives sleep and restarts.
 - **A mascot that carries the state.** Seven hand-drawn poses. Kelo's posture and
   shell color tell you where you are without reading the clock.
-- **Tasks without a project manager.** Add a task with a pomodoro estimate, mark
-  it active, and let completed focus sessions count toward it.
+- **Tasks without a project manager.** Add a task with a pomodoro estimate, edit
+  its title or estimate, mark it active, and let completed focus sessions count
+  toward it.
 - **Honest stats.** Today, the last seven days, a monthly focus heatmap, per-task
   totals, and all-time. Only completed focus sessions count.
+- **Sound, your way.** Four phase chimes with volume, plus generated ambient
+  loops — rain, ocean, wind, fireplace crackle, and brown noise — with volume
+  and preview. Notifications can be enabled separately and tested in Settings.
 - **Desktop-native.** Tray menu, close-to-tray, global `Ctrl+Shift+P`, an
   always-on-top mini timer, and a countdown in the window title.
 - **Two papers.** Light paper and **Night Sketch** dark theme, or follow the
   system.
-- **Local by default.** Data lives in one local file. The only network call is a
-  manual update check.
+- **Local by default.** Data lives in one local file, with JSON backup export and
+  confirmed import/restore. The only network call is a manual update check.
 
 <p align="center">
   <img src="docs/kelo-stats.png" width="420" alt="Kelo stats: today, seven-day bars, monthly heatmap, and per-task totals" />
@@ -116,13 +120,15 @@ the UI can be developed without rebuilding Rust.
 Other useful commands:
 
 ```bash
+npm run check:versions # verify package/Tauri/Cargo versions match
 npm test               # Vitest suites
 npm run lint           # ESLint
 npm run format         # Prettier
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on every push and pull
-request, plus `cargo check` for the Tauri crate.
+CI (`.github/workflows/ci.yml`) runs version-sync validation, an npm audit,
+lint, tests, and the production build on every push and pull request, plus
+`cargo fmt`, `cargo clippy`, and `cargo check` for the Tauri crate.
 
 ## Build
 
@@ -144,9 +150,10 @@ The Windows installers land in `src-tauri/target/release/bundle`:
 ## Releases and updates
 
 Pushing a `v*` tag (or running the **Release** workflow manually) builds the
-Windows installers and signed updater artifacts, then publishes a draft GitHub
-release with `latest.json`. Review the draft and publish it. The updater endpoint
-is:
+Windows installers and signed updater artifacts, generates release notes from
+the matching `CHANGELOG.md` section, attaches `SHA256SUMS.txt`, then publishes
+a draft GitHub release with `latest.json`. Review the draft and publish it. The
+updater endpoint is:
 
 ```text
 https://github.com/Velubby/kelo/releases/latest/download/latest.json
@@ -169,8 +176,11 @@ Downloaded packages are verified against the public key embedded in
 
 - No accounts, sign-in, cloud sync, analytics, telemetry, or crash reporting.
 - Tasks, sessions, settings, and timer state stay in the local JSON store.
+  Settings → Data can export a backup file and import it back after validation
+  and confirmation.
 - The app makes no network calls except a user-initiated update check.
-- Notifications and the chime are local.
+- Notifications, chimes, and ambient loops are local. Ambient sound is generated
+  with Web Audio; no audio files are bundled or downloaded.
 - Only completed focus sessions count toward stats; abandoned sessions are not
   counted as focus time.
 
@@ -178,8 +188,9 @@ Downloaded packages are verified against the public key embedded in
 
 ```text
 ├─ .github/workflows/
-│  ├─ ci.yml             # lint, test, build, cargo check
-│  └─ release.yml        # installers, signed updater artifacts, draft release
+│  ├─ ci.yml             # version check, audit, lint, test, build, fmt/clippy/check
+│  └─ release.yml        # installers, signed updater artifacts, checksums, draft release
+├─ scripts/              # version sync/set and changelog release-notes helpers
 ├─ docs/                 # README screenshots
 ├─ design/               # visual explorations (open via the dev server)
 ├─ public/
@@ -190,9 +201,11 @@ Downloaded packages are verified against the public key embedded in
 │  ├─ mini.ts            # mini timer UI
 │  ├─ timer.ts           # timestamp-based phase state machine
 │  ├─ stats.ts           # today / 7-day / heatmap / per-task / all-time
-│  ├─ store.ts           # Tauri store wrapper (localStorage fallback)
+│  ├─ store.ts           # Tauri store wrapper (localStorage fallback), replace/import
+│  ├─ validate.ts        # settings/data sanitization + migrations
+│  ├─ data-transfer.ts   # backup serialize/parse (file export + import)
 │  ├─ tray.ts            # tray icon, menu, and tooltip
-│  ├─ alerts.ts          # Web Audio chime + OS notifications
+│  ├─ alerts.ts          # Web Audio chimes/ambient loops + OS notifications
 │  ├─ theme.ts           # Light / Night / System resolution
 │  ├─ tokens.css         # shared Light + Night Sketch palette
 │  ├─ mascot.ts          # Kelo SVG
@@ -210,17 +223,18 @@ icon so it still reads at 16 px.
 
 ## Docs
 
-- [PRD.md](./PRD.md) — product requirements, features, acceptance criteria
-- [DESIGN.md](./DESIGN.md) — visual system (Sketchbook Ink / Zine Shelf register)
-- [PRODUCT.md](./PRODUCT.md) — product brief: audience, principles, constraints
+- [CHANGELOG.md](./CHANGELOG.md) — release history; the Release workflow builds
+  release notes from the matching version section
+- [CONTRIBUTING.md](./CONTRIBUTING.md) — development setup and PR checklist
+- [SECURITY.md](./SECURITY.md) — supported versions and private vulnerability reporting
 - `design/style-exploration.html` and `design/mascot-states.html` — early visual
   explorations; run `npm run dev` and open them in the browser
 
 ## Contributing
 
-Bug reports and focused pull requests are welcome. Run `npm run check` before
-opening a pull request. For larger changes, open an issue first so the scope can
-be discussed.
+See [CONTRIBUTING.md](./CONTRIBUTING.md). Bug reports and focused pull requests
+are welcome. Run `npm run check` before opening a pull request. For larger
+changes, open an issue first so the scope can be discussed.
 
 ## License
 

@@ -1,5 +1,6 @@
 import { load, type Store } from "@tauri-apps/plugin-store";
-import { DEFAULT_SETTINGS, type AppData } from "./types";
+import type { AppData } from "./types";
+import { sanitizeAppData } from "./validate";
 
 const FILE = "kelo.json";
 const KEY = "data";
@@ -21,32 +22,18 @@ export function storeLoadFailed(): boolean {
 }
 
 export function defaultData(): AppData {
-  return {
-    schemaVersion: 1,
-    tasks: [],
-    sessions: [],
-    settings: { ...DEFAULT_SETTINGS },
-    activeTaskId: null,
-    timer: null,
-  };
+  return sanitizeAppData(null);
 }
 
-function migrate(raw: Partial<AppData>): AppData {
-  return {
-    ...defaultData(),
-    ...raw,
-    settings: { ...DEFAULT_SETTINGS, ...raw.settings },
-    tasks: raw.tasks ?? [],
-    sessions: raw.sessions ?? [],
-    timer: raw.timer ?? null,
-  };
+function migrate(raw: unknown): AppData {
+  return sanitizeAppData(raw);
 }
 
 export async function initStore(): Promise<AppData> {
   if (isTauri()) {
     try {
       tauriStore = await load(FILE, { autoSave: false });
-      const stored = await tauriStore.get<AppData>(KEY);
+      const stored = await tauriStore.get<unknown>(KEY);
       if (stored) data = migrate(stored);
     } catch (err) {
       // Never overwrite a store we could not read: keep persistence off for this
@@ -59,7 +46,7 @@ export async function initStore(): Promise<AppData> {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       try {
-        data = migrate(JSON.parse(raw) as Partial<AppData>);
+        data = migrate(JSON.parse(raw) as unknown);
       } catch {
         data = defaultData();
       }
@@ -76,6 +63,14 @@ export function update(mutator: (d: AppData) => void): void {
   mutator(data);
   listeners.forEach((fn) => fn(data));
   scheduleSave();
+}
+
+/** Replace all persisted data (used by backup import). The caller confirms first. */
+export function replaceData(next: unknown): AppData {
+  data = sanitizeAppData(next);
+  listeners.forEach((fn) => fn(data));
+  scheduleSave();
+  return data;
 }
 
 export function subscribe(fn: (d: AppData) => void): () => void {

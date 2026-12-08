@@ -755,6 +755,50 @@ input {
   color: var(--tomato-deep);
 }
 
+.task-edit {
+  width: 32px;
+  height: 32px;
+  margin: -6px 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--ink-faint);
+  cursor: pointer;
+  padding: 0;
+}
+
+.task-edit:hover {
+  color: var(--ink);
+}
+
+.task-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.task-edit-title {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: 7px 9px 6px 10px / 9px 6px 10px 7px;
+  padding: 6px 8px;
+}
+
+.task-edit-estimate {
+  min-height: 32px;
+  flex: none;
+}
+
 .task-empty {
   padding: 10px 0;
   color: var(--ink-faint);
@@ -1160,6 +1204,60 @@ input {
   cursor: pointer;
 }
 
+.setting-status {
+  font-size: 11px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.setting-select {
+  min-height: 32px;
+  max-width: 190px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1.5px solid var(--ink);
+  border-radius: 6px 8px 5px 9px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.setting-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.range-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.range-wrap output {
+  min-width: 38px;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-wrap input[type="range"] {
+  width: 124px;
+  min-height: 32px;
+  accent-color: var(--tomato);
+  cursor: pointer;
+}
+
+.range-wrap input[type="range"]:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sound-test:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .stepper {
   display: flex;
   align-items: center;
@@ -1287,11 +1385,13 @@ input {
 
 .data-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 10px;
 }
 
 .data-btn {
+  min-height: 32px;
   font-family: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -1339,6 +1439,30 @@ input {
   border-radius: 6px 9px 5px 10px;
   padding: 8px;
   resize: vertical;
+}
+
+.import-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--tomato-tint);
+  border: 1.5px dashed var(--tomato-deep);
+  border-radius: 7px 10px 6px 9px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.import-box p {
+  margin: 0 0 6px;
+}
+
+.import-box .import-meta {
+  margin-bottom: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.import-box .data-actions {
+  margin-top: 6px;
 }
 
 /* ── toast ───────────────────────────────────────── */

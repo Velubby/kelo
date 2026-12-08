@@ -35,3 +35,8 @@ Desktop.ini
 
 # Local overrides
 *.local
+
+# Private planning docs (kept locally, not published)
+/PRD.md
+/PRODUCT.md
+/DESIGN.md

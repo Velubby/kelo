@@ -1,7 +1,7 @@
 {
   "name": "kelo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A warm, offline-first Pomodoro timer for the desktop.",
   "license": "MIT",
   "author": "Velubby (https://github.com/Velubby)",
@@ -25,7 +25,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
-    "check": "npm run lint && npm test && npm run build",
+    "check:versions": "node scripts/check-versions.mjs",
+    "version:set": "node scripts/set-version.mjs",
+    "check": "node scripts/check-versions.mjs && npm run lint && npm test && npm run build",
     "format": "prettier --write src vite.config.ts vitest.config.ts tsconfig.json package.json eslint.config.js"
   },
   "dependencies": {

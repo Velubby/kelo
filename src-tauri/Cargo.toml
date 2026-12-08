@@ -1,6 +1,6 @@
 [package]
 name = "kelo"
-version = "0.1.0"
+version = "0.1.1"
 description = "A warm, offline-first Pomodoro timer for the desktop."
 authors = ["Velubby"]
 license = "MIT"

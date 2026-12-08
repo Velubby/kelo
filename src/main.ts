@@ -11,13 +11,23 @@ import {
   getData,
   initStore,
   isTauri,
+  replaceData,
   storeLoadFailed,
   subscribe,
   update,
 } from "./store";
 import { TimerEngine, type FocusEnd, type TimerSnapshot } from "./timer";
 import { keloSvg } from "./mascot";
-import { chime, ensureNotificationPermission, notify, primeAudio } from "./alerts";
+import {
+  chime,
+  ensureNotificationPermission,
+  notificationState,
+  notificationStateLabel,
+  notify,
+  primeAudio,
+  syncAmbient,
+} from "./alerts";
+import { backupFileName, parseBackup, serializeBackup, type ParsedBackup } from "./data-transfer";
 import {
   availableMonitors,
   currentMonitor,
@@ -43,6 +53,8 @@ import {
   DEFAULT_SETTINGS,
   PHASE_LABEL,
   PHASE_NOTE,
+  type AmbientMode,
+  type ChimeSound,
   type Phase,
   type Task,
   type ThemeMode,
@@ -56,6 +68,7 @@ const ICON = {
   skip: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6 L12 12 L5 18 Z"/><path d="M12 6 L19 12 L12 18 Z"/><path d="M21 6v12"/></svg>`,
   plus: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
   trash: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 h14 M9 7 V4.5 h6 V7 M7 7 l1 13 h8 l1-13 M10.5 10.5 v6 M13.5 10.5 v6"/></svg>`,
+  pencil: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 l1-4 L16.5 4.5 a2.1 2.1 0 0 1 3 3 L8 19 Z M14.5 6.5 l3 3"/></svg>`,
   check: `<svg class="icon tiny" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 Q4 8 5.5 10 Q7.5 5 10 2.5"/></svg>`,
   close: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 l12 12 M18 6 L6 18"/></svg>`,
   chevronLeft: `<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5 L8 12 L14 19"/></svg>`,
@@ -129,6 +142,7 @@ function appTemplate(): string {
       <button id="closeSettings" class="icon-btn" type="button" aria-label="Close settings">${ICON.close}</button>
     </div>
     <div id="settingsBody" class="sheet-body"></div>
+    <input id="importFile" type="file" accept=".json,application/json" hidden aria-hidden="true" tabindex="-1">
     <button id="resetSettings" class="link-btn" type="button">Reset to defaults</button>
   </aside>
 
@@ -145,6 +159,11 @@ let latest!: TimerSnapshot;
 let transientState: string | null = null;
 let transientTimeout: number | undefined;
 let lastDeleted: { task: Task; index: number } | null = null;
+let editingTaskId: string | null = null;
+let ambientPreview = false;
+let pendingImport: ParsedBackup | null = null;
+let notificationStatusText = "Checking…";
+let lastFocusedBeforeSettings: HTMLElement | null = null;
 let toastTimer: number | undefined;
 let lastNativeTitle = "";
 let lastA11yPhase: Phase | null = null;
@@ -170,7 +189,7 @@ type UpdateState =
   | { kind: "ready"; version: string }
   | { kind: "error"; message: string };
 
-let appVersion = "0.1.0";
+let appVersion = "0.1.1";
 let updateState: UpdateState = { kind: "idle" };
 let pendingUpdate: Update | null = null;
 
@@ -194,6 +213,48 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
   { mode: "dark", label: "Night" },
   { mode: "system", label: "System" },
 ];
+
+const CHIME_OPTIONS: { value: ChimeSound; label: string }[] = [
+  { value: "marimba", label: "Marimba" },
+  { value: "bell", label: "Bell" },
+  { value: "soft", label: "Soft" },
+  { value: "bright", label: "Bright" },
+];
+
+const AMBIENT_OPTIONS: { value: AmbientMode; label: string }[] = [
+  { value: "off", label: "Off" },
+  { value: "rain", label: "Rain" },
+  { value: "ocean", label: "Ocean" },
+  { value: "wind", label: "Wind" },
+  { value: "fireplace", label: "Fireplace crackle" },
+  { value: "brownNoise", label: "Brown noise" },
+];
+
+type ToggleSetting = "autoStartNext" | "soundEnabled" | "notificationEnabled";
+type SelectSetting = "chimeSound" | "ambientMode";
+type VolumeSetting = "soundVolume" | "ambientVolume";
+
+function settingsOpen(): boolean {
+  return !document.getElementById("settingsSheet")!.hidden;
+}
+
+function syncAmbientForState(): void {
+  const { settings } = getData();
+  syncAmbient({
+    mode: settings.ambientMode,
+    volume: settings.ambientVolume,
+    audible: settings.soundEnabled && (ambientPreview || latest?.status === "running"),
+  });
+}
+
+function maybeEnsureNotificationPermission(): void {
+  if (getData().settings.notificationEnabled) void ensureNotificationPermission();
+}
+
+async function refreshNotificationStatus(): Promise<void> {
+  notificationStatusText = notificationStateLabel(await notificationState());
+  if (settingsOpen()) renderSettings();
+}
 
 /* ── boot ────────────────────────────────────────────── */
 
@@ -233,7 +294,7 @@ async function boot(): Promise<void> {
     void initTray({
       toggle: () => {
         primeAudio();
-        void ensureNotificationPermission();
+        maybeEnsureNotificationPermission();
         engine.toggle();
       },
       reset: () => engine.reset(),
@@ -309,10 +370,12 @@ function wireDesktop(): void {
       await win.hide().catch((err) => console.error("Could not hide the window:", err));
       if (!hasHiddenOnce) {
         hasHiddenOnce = true;
-        void notify(
-          "Kelo is still running",
-          "The timer keeps going in the system tray. Right-click the shell to quit.",
-        );
+        if (getData().settings.notificationEnabled) {
+          void notify(
+            "Kelo is still running",
+            "The timer keeps going in the system tray. Right-click the shell to quit.",
+          );
+        }
       }
     })
     .catch((err) => console.error("Could not register the close handler:", err));
@@ -347,7 +410,7 @@ async function registerGlobalShortcut(): Promise<void> {
     await register("Ctrl+Shift+P", (event) => {
       if (event.state !== "Pressed") return;
       primeAudio();
-      void ensureNotificationPermission();
+      maybeEnsureNotificationPermission();
       engine.toggle();
     });
   } catch (err) {
@@ -390,7 +453,7 @@ async function wireMiniEvents(): Promise<void> {
           break;
         case "toggle":
           primeAudio();
-          void ensureNotificationPermission();
+          maybeEnsureNotificationPermission();
           engine.toggle();
           break;
         case "reset":
@@ -606,6 +669,7 @@ function renderTimer(snap: TimerSnapshot): void {
 
   syncTray(snap);
   syncMini(snap);
+  syncAmbientForState();
 
   if (snap.phase !== lastA11yPhase) {
     lastA11yPhase = snap.phase;
@@ -665,16 +729,18 @@ function handleFocusEnd(e: FocusEnd): void {
 
 function handlePhaseComplete(finished: Phase, next: Phase): void {
   const { settings } = getData();
-  if (settings.soundEnabled) chime();
+  if (settings.soundEnabled) chime(settings.chimeSound, settings.soundVolume);
 
   const title = finished === "focus" ? "Focus done" : "Break's over";
   const body =
     finished === "focus"
       ? `Time for a ${PHASE_LABEL[next].toLowerCase()}.`
       : "Ready for the next focus session?";
-  void notify(title, body).then((ok) => {
-    if (!ok) showToast("Notifications are off — the timer still runs.");
-  });
+  if (settings.notificationEnabled) {
+    void notify(title, body).then((ok) => {
+      if (!ok) showToast("Notifications are off — the timer still runs.");
+    });
+  }
 
   const nextMinutes =
     next === "focus"
@@ -723,24 +789,43 @@ function estimateGlyphs(done: number, estimate: number): string {
 
 function taskRow(t: Task): string {
   const active = getData().activeTaskId === t.id;
+
+  if (editingTaskId === t.id) {
+    return `<li class="task-item editing${active ? " active" : ""}">
+      <form class="task-edit-form" data-edit-task="${t.id}">
+        <input class="task-edit-title" type="text" value="${escapeHtml(t.title)}" maxlength="120"
+          aria-label="Task title" autocomplete="off">
+        <input class="estimate-input task-edit-estimate" type="number" min="1" max="12" value="${t.estimate}"
+          aria-label="Estimated pomodoros">
+        <button class="task-edit" type="submit" aria-label="Save task">${ICON.check}</button>
+        <button class="task-edit" type="button" data-action="cancel-edit" data-id="${t.id}" aria-label="Cancel editing">${ICON.close}</button>
+      </form>
+    </li>`;
+  }
+
   return `<li class="task-item${t.done ? " done" : ""}${active ? " active" : ""}">
     <button class="checkbox${t.done ? " checked" : ""}" type="button" data-action="toggle" data-id="${t.id}"
       aria-label="${t.done ? "Mark as not done" : "Mark as done"}">${t.done ? ICON.check : ""}</button>
     <button class="task-title" type="button" data-action="activate" data-id="${t.id}"
       title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</button>
     <span class="est" aria-hidden="true">${estimateGlyphs(t.completed, t.estimate)}</span>
+    <button class="task-edit" type="button" data-action="edit" data-id="${t.id}" aria-label="Edit task">${ICON.pencil}</button>
     <button class="task-delete" type="button" data-action="delete" data-id="${t.id}" aria-label="Delete task">${ICON.trash}</button>
   </li>`;
 }
 
-function renderTasks(): void {
+function renderTasks(force = false): void {
   const d = getData();
   const open = d.tasks.filter((t) => !t.done).length;
   document.getElementById("taskCount")!.textContent = open ? `${open} open` : "";
 
-  document.getElementById("taskList")!.innerHTML = d.tasks.length
-    ? d.tasks.map(taskRow).join("")
-    : `<li class="task-empty">Nothing on the list. Add one small thing.</li>`;
+  const list = document.getElementById("taskList")!;
+  const editingInProgress = editingTaskId !== null && list.contains(document.activeElement);
+  if (force || !editingInProgress) {
+    list.innerHTML = d.tasks.length
+      ? d.tasks.map(taskRow).join("")
+      : `<li class="task-empty">Nothing on the list. Add one small thing.</li>`;
+  }
 
   const active = d.tasks.find((t) => t.id === d.activeTaskId);
   const chip = document.getElementById("activeTask")!;
@@ -754,11 +839,66 @@ function renderTasks(): void {
   }
 }
 
+function focusTaskEditor(id: string): void {
+  const input = document.querySelector<HTMLInputElement>(
+    `form[data-edit-task="${id.replace(/"/g, '\\"')}"] .task-edit-title`,
+  );
+  input?.focus();
+  input?.select();
+}
+
+function startEditTask(id: string): void {
+  editingTaskId = id;
+  renderTasks(true);
+  focusTaskEditor(id);
+}
+
+function cancelEditTask(focusId: string | null = editingTaskId): void {
+  editingTaskId = null;
+  renderTasks(true);
+  if (focusId) {
+    document
+      .querySelector<HTMLButtonElement>(
+        `[data-action="edit"][data-id="${focusId.replace(/"/g, '\\"')}"]`,
+      )
+      ?.focus();
+  }
+}
+
+function saveTaskEdit(form: HTMLFormElement): void {
+  const id = form.dataset.editTask;
+  if (!id) return;
+  const titleInput = form.querySelector<HTMLInputElement>(".task-edit-title");
+  const estimateInput = form.querySelector<HTMLInputElement>(".task-edit-estimate");
+  const title = titleInput?.value.trim() ?? "";
+  if (!title) {
+    showToast("Task title can't be empty.");
+    titleInput?.focus();
+    return;
+  }
+
+  const estimate = Math.min(12, Math.max(1, Math.round(Number(estimateInput?.value) || 1)));
+  editingTaskId = null;
+  update((d) => {
+    const task = d.tasks.find((t) => t.id === id);
+    if (task) {
+      task.title = title;
+      task.estimate = estimate;
+    }
+  });
+  renderTasks(true);
+  document
+    .querySelector<HTMLButtonElement>(`[data-action="edit"][data-id="${id.replace(/"/g, '\\"')}"]`)
+    ?.focus();
+  showToast("Task updated.");
+}
+
 function deleteTask(id: string): void {
   const d = getData();
   const index = d.tasks.findIndex((t) => t.id === id);
   if (index < 0) return;
   lastDeleted = { task: d.tasks[index], index };
+  if (editingTaskId === id) editingTaskId = null;
   update((dd) => {
     dd.tasks.splice(index, 1);
     if (dd.activeTaskId === id) dd.activeTaskId = null;
@@ -885,11 +1025,57 @@ function renderStats(): void {
 
 /* ── settings ────────────────────────────────────────── */
 
-function renderSettings(): void {
+function cssAttrSelector(name: string, value: string): string {
+  return `[${name}="${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]`;
+}
+
+function renderSettings(force = false): void {
+  const sheet = document.getElementById("settingsSheet");
+  const body = document.getElementById("settingsBody");
+  if (!sheet || !body) return;
+
+  const active = document.activeElement;
+  const activeInSheet = active instanceof HTMLElement && sheet.contains(active);
+  const activeIsTextControl =
+    active instanceof HTMLElement &&
+    (active.tagName === "SELECT" ||
+      active.tagName === "TEXTAREA" ||
+      (active instanceof HTMLInputElement && (active.type === "range" || active.type === "file")));
+
+  // Timer ticks re-render settings; do not rebuild the sheet under an open
+  // select/range/textarea. The control's own change handler forces a rerender.
+  if (!force && !sheet.hidden && activeIsTextControl) return;
+
+  let focusId: string | null = null;
+  let focusSelector: string | null = null;
+  let selectionStart: number | null = null;
+  let selectionEnd: number | null = null;
+  if (activeInSheet && active instanceof HTMLElement) {
+    if (active.id) focusId = active.id;
+    else if (active.dataset.toggle)
+      focusSelector = cssAttrSelector("data-toggle", active.dataset.toggle);
+    else if (active.dataset.setting && active.dataset.delta)
+      focusSelector = `${cssAttrSelector("data-setting", active.dataset.setting)}${cssAttrSelector("data-delta", active.dataset.delta)}`;
+    else if (active.dataset.action)
+      focusSelector = cssAttrSelector("data-action", active.dataset.action);
+    else if (active.dataset.themeMode)
+      focusSelector = cssAttrSelector("data-theme-mode", active.dataset.themeMode);
+
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+      try {
+        selectionStart = active.selectionStart;
+        selectionEnd = active.selectionEnd;
+      } catch {
+        selectionStart = null;
+        selectionEnd = null;
+      }
+    }
+  }
+
   const d = getData();
   const { settings } = d;
   const focusSessions = d.sessions.filter((s) => s.kind === "focus" && s.completed).length;
-  document.getElementById("settingsBody")!.innerHTML = `
+  body.innerHTML = `
     <h3>Timer</h3>
     ${SETTING_META.map(
       (m) => `
@@ -908,7 +1094,19 @@ function renderSettings(): void {
       <input type="checkbox" data-toggle="autoStartNext" ${settings.autoStartNext ? "checked" : ""}>
     </label>
     <div class="setting-row">
-      <label class="setting-name" for="soundToggle">Sound</label>
+      <label class="setting-name" for="notificationToggle">Notifications</label>
+      <div class="setting-actions">
+        <span class="setting-status">${notificationStatusText}</span>
+        <button type="button" class="sound-test" data-action="test-notification">Test</button>
+        <label class="checkbox-hit">
+          <input id="notificationToggle" type="checkbox" data-toggle="notificationEnabled" ${settings.notificationEnabled ? "checked" : ""}>
+        </label>
+      </div>
+    </div>
+
+    <h3>Sound</h3>
+    <div class="setting-row">
+      <label class="setting-name" for="soundToggle">Chime</label>
       <div class="setting-actions">
         <button type="button" class="sound-test" data-action="test-sound">Test</button>
         <label class="checkbox-hit">
@@ -916,6 +1114,39 @@ function renderSettings(): void {
         </label>
       </div>
     </div>
+    <div class="setting-row">
+      <label class="setting-name" for="chimeSelect">Chime sound</label>
+      <select id="chimeSelect" class="setting-select" data-select="chimeSound" ${settings.soundEnabled ? "" : "disabled"}>
+        ${CHIME_OPTIONS.map((option) => `<option value="${option.value}" ${settings.chimeSound === option.value ? "selected" : ""}>${option.label}</option>`).join("")}
+      </select>
+    </div>
+    <div class="setting-row">
+      <label class="setting-name" for="soundVolume">Chime volume</label>
+      <span class="range-wrap">
+        <output id="soundVolumeOut">${settings.soundVolume}%</output>
+        <input id="soundVolume" type="range" min="0" max="100" step="5" value="${settings.soundVolume}"
+          data-range="soundVolume" ${settings.soundEnabled ? "" : "disabled"}>
+      </span>
+    </div>
+    <div class="setting-row">
+      <label class="setting-name" for="ambientSelect">Ambient sound</label>
+      <select id="ambientSelect" class="setting-select" data-select="ambientMode" ${settings.soundEnabled ? "" : "disabled"}>
+        ${AMBIENT_OPTIONS.map((option) => `<option value="${option.value}" ${settings.ambientMode === option.value ? "selected" : ""}>${option.label}</option>`).join("")}
+      </select>
+    </div>
+    <div class="setting-row">
+      <label class="setting-name" for="ambientVolume">Ambient volume</label>
+      <span class="range-wrap">
+        <output id="ambientVolumeOut">${settings.ambientVolume}%</output>
+        <input id="ambientVolume" type="range" min="0" max="100" step="5" value="${settings.ambientVolume}"
+          data-range="ambientVolume" ${settings.soundEnabled ? "" : "disabled"}>
+      </span>
+    </div>
+    <div class="setting-row">
+      <span>Ambient preview</span>
+      <button type="button" class="sound-test" data-action="preview-ambient" ${settings.soundEnabled ? "" : "disabled"}>${ambientPreview ? "Stop" : "Preview"}</button>
+    </div>
+    <p class="setting-note">Ambient loops are generated locally on this device — no audio files or network calls. They play while the timer is running; preview works here in Settings.</p>
     <h3>Appearance</h3>
     <div class="theme-picker" role="group" aria-label="Theme">
       ${THEME_OPTIONS.map(
@@ -935,9 +1166,25 @@ function renderSettings(): void {
     <div class="setting-row"><span>Completed focus sessions</span><output>${focusSessions}</output></div>
     <div class="setting-row"><span>Tasks</span><output>${d.tasks.length}</output></div>
     <div class="data-actions">
-      <button type="button" class="data-btn" data-action="export">Export data</button>
+      <button type="button" class="data-btn" data-action="export-file">Export file</button>
+      <button type="button" class="data-btn" data-action="copy-backup">Copy JSON</button>
+      <button type="button" class="data-btn" data-action="import">Import backup</button>
       <button type="button" class="data-btn danger" data-action="clear">Clear all data</button>
     </div>
+    <p class="setting-note">Export downloads a JSON backup you can restore with Import. Import asks before replacing anything.</p>
+    ${
+      pendingImport
+        ? `
+      <div class="import-box" role="group" aria-label="Confirm import">
+        <p><strong>Import this backup?</strong> It replaces your current tasks, sessions, settings, and timer.</p>
+        <p class="import-meta">${pendingImport.data.tasks.length} tasks · ${pendingImport.data.sessions.length} sessions${pendingImport.exportedAt ? ` · exported ${escapeHtml(pendingImport.exportedAt)}` : ""}</p>
+        <div class="data-actions">
+          <button type="button" class="data-btn danger" data-action="import-confirm">Replace data</button>
+          <button type="button" class="data-btn" data-action="import-cancel">Cancel</button>
+        </div>
+      </div>`
+        : ""
+    }
     <div id="exportBox" class="export-box" hidden>
       <textarea id="exportText" readonly aria-label="Exported JSON"></textarea>
     </div>
@@ -948,6 +1195,25 @@ function renderSettings(): void {
       ${updateAction()}
     </div>
     <p class="setting-note">Updates are signed and verified. Kelo checks only when you ask.</p>`;
+
+  const restoreFocus = focusId
+    ? document.getElementById(focusId)
+    : focusSelector
+      ? body.querySelector<HTMLElement>(focusSelector)
+      : null;
+  restoreFocus?.focus();
+  if (
+    restoreFocus &&
+    (restoreFocus instanceof HTMLInputElement || restoreFocus instanceof HTMLTextAreaElement) &&
+    selectionStart !== null &&
+    selectionEnd !== null
+  ) {
+    try {
+      restoreFocus.setSelectionRange(selectionStart, selectionEnd);
+    } catch {
+      // Some input types (range/checkbox) do not expose a text selection.
+    }
+  }
 }
 
 function updateStatusText(): string {
@@ -1074,18 +1340,96 @@ function changeSetting(key: NumericSetting, delta: number, min: number, max: num
   engine.applySettings(getData().settings);
 }
 
-function toggleSetting(key: "autoStartNext" | "soundEnabled", value: boolean): void {
+function toggleSetting(key: ToggleSetting, value: boolean): void {
   update((d) => {
     d.settings[key] = value;
   });
   engine.applySettings(getData().settings);
+  if (key === "soundEnabled" && !value) ambientPreview = false;
+  syncAmbientForState();
+  if (key === "notificationEnabled") {
+    if (value) void ensureNotificationPermission();
+    void refreshNotificationStatus();
+  }
 }
 
-async function exportData(): Promise<void> {
-  const json = JSON.stringify(getData(), null, 2);
+function selectSetting(key: SelectSetting, value: string): void {
+  update((d) => {
+    if (key === "chimeSound") d.settings.chimeSound = value as ChimeSound;
+    else d.settings.ambientMode = value as AmbientMode;
+  });
+  engine.applySettings(getData().settings);
+  syncAmbientForState();
+  renderSettings(true);
+}
+
+function volumeSetting(key: VolumeSetting, value: number): void {
+  const volume = Math.min(100, Math.max(0, Math.round(Number.isFinite(value) ? value : 0)));
+  update((d) => {
+    d.settings[key] = volume;
+  });
+  engine.applySettings(getData().settings);
+  syncAmbientForState();
+  renderSettings(true);
+}
+
+function testChime(): void {
+  primeAudio();
+  const { settings } = getData();
+  if (!settings.soundEnabled) {
+    showToast("Sound is off. Turn Chime on to preview it.");
+    return;
+  }
+  chime(settings.chimeSound, settings.soundVolume);
+}
+
+function toggleAmbientPreview(): void {
+  primeAudio();
+  const { settings } = getData();
+  if (!settings.soundEnabled) {
+    showToast("Sound is off. Turn Chime on to preview ambience.");
+    return;
+  }
+  if (settings.ambientMode === "off") {
+    showToast("Choose an ambient sound first.");
+    return;
+  }
+  ambientPreview = !ambientPreview;
+  syncAmbientForState();
+  renderSettings(true);
+}
+
+async function testNotification(): Promise<void> {
+  const { settings } = getData();
+  if (!settings.notificationEnabled) {
+    showToast("Notifications are off. Turn them on first.");
+    return;
+  }
+  const ok = await notify("Kelo notification test", "Notifications are working.");
+  notificationStatusText = notificationStateLabel(await notificationState());
+  renderSettings(true);
+  showToast(ok ? "Notification sent." : "Notifications are off or blocked.");
+}
+
+function downloadBackup(): void {
+  const text = serializeBackup(getData());
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = backupFileName();
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("Backup file downloaded.");
+}
+
+async function copyBackup(): Promise<void> {
+  const json = serializeBackup(getData());
   try {
     await navigator.clipboard.writeText(json);
-    showToast("Backup copied to clipboard.");
+    showToast("Backup JSON copied to clipboard.");
   } catch {
     const box = document.getElementById("exportBox");
     const text = document.getElementById("exportText") as HTMLTextAreaElement | null;
@@ -1097,6 +1441,56 @@ async function exportData(): Promise<void> {
     }
     showToast("Clipboard unavailable - copy the JSON below.");
   }
+}
+
+function chooseImportFile(): void {
+  document.getElementById("importFile")?.click();
+}
+
+async function handleImportFile(input: HTMLInputElement): Promise<void> {
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+
+  try {
+    pendingImport = parseBackup(await file.text());
+  } catch (err) {
+    pendingImport = null;
+    showToast(err instanceof Error ? err.message : "Couldn't read that backup file.");
+    return;
+  }
+
+  renderSettings(true);
+  document.querySelector<HTMLButtonElement>('[data-action="import-confirm"]')?.focus();
+}
+
+function cancelImport(): void {
+  pendingImport = null;
+  renderSettings(true);
+  document.querySelector<HTMLButtonElement>('[data-action="import"]')?.focus();
+}
+
+function confirmImport(): void {
+  if (!pendingImport) return;
+
+  const next = pendingImport.data;
+  pendingImport = null;
+  editingTaskId = null;
+  ambientPreview = false;
+
+  replaceData(next);
+  engine.applySettings(getData().settings);
+  const importedTimer = getData().timer;
+  if (importedTimer) engine.restore(importedTimer);
+  else engine.discard();
+  latest = engine.snapshot();
+  applyThemeMode(getData().settings.theme);
+  syncAmbientForState();
+  renderTasks(true);
+  renderStats();
+  renderSettings(true);
+  void refreshNotificationStatus();
+  showToast("Backup imported.");
 }
 
 let clearArmed = false;
@@ -1118,6 +1512,9 @@ function handleClearClick(btn: HTMLButtonElement): void {
 
   clearArmed = false;
   window.clearTimeout(clearTimer);
+  editingTaskId = null;
+  pendingImport = null;
+  ambientPreview = false;
   update((d) => {
     d.tasks = [];
     d.sessions = [];
@@ -1128,18 +1525,66 @@ function handleClearClick(btn: HTMLButtonElement): void {
   engine.applySettings(getData().settings);
   engine.discard();
   applyThemeMode(getData().settings.theme);
+  syncAmbientForState();
   closeSettings();
   showToast("All data cleared.");
 }
 
 function openSettings(): void {
-  document.getElementById("settingsSheet")!.hidden = false;
+  const sheet = document.getElementById("settingsSheet")!;
+  if (!sheet.hidden) return;
+
+  lastFocusedBeforeSettings =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  sheet.hidden = false;
   document.getElementById("scrim")!.hidden = false;
+  void refreshNotificationStatus();
+  document.getElementById("closeSettings")!.focus();
 }
 
 function closeSettings(): void {
-  document.getElementById("settingsSheet")!.hidden = true;
+  const sheet = document.getElementById("settingsSheet")!;
+  if (sheet.hidden) return;
+
+  sheet.hidden = true;
   document.getElementById("scrim")!.hidden = true;
+
+  if (ambientPreview && latest?.status !== "running") {
+    ambientPreview = false;
+    syncAmbientForState();
+  }
+
+  const restoreTarget =
+    lastFocusedBeforeSettings?.isConnected && !sheet.contains(lastFocusedBeforeSettings)
+      ? lastFocusedBeforeSettings
+      : document.getElementById("settingsBtn");
+  restoreTarget?.focus();
+  lastFocusedBeforeSettings = null;
+}
+
+function trapSettingsTab(e: KeyboardEvent): void {
+  const sheet = document.getElementById("settingsSheet")!;
+  const focusables = Array.from(
+    sheet.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((el) => el.getClientRects().length > 0 && !el.hasAttribute("disabled"));
+
+  if (!focusables.length) return;
+  const first = focusables[0]!;
+  const last = focusables[focusables.length - 1]!;
+  const active = document.activeElement;
+
+  if (!active || !sheet.contains(active)) {
+    e.preventDefault();
+    first.focus();
+  } else if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 /* ── toast ──────────────────────────────────────────── */
@@ -1173,7 +1618,7 @@ function announce(message: string): void {
 function wireEvents(): void {
   document.getElementById("startBtn")!.addEventListener("click", () => {
     primeAudio();
-    void ensureNotificationPermission();
+    maybeEnsureNotificationPermission();
     engine.toggle();
   });
   document.getElementById("resetBtn")!.addEventListener("click", () => engine.reset());
@@ -1222,9 +1667,29 @@ function wireEvents(): void {
       update((d) => {
         d.activeTaskId = d.activeTaskId === id ? null : id;
       });
+    } else if (action === "edit") {
+      startEditTask(id);
+    } else if (action === "cancel-edit") {
+      cancelEditTask(id);
     } else if (action === "delete") {
       deleteTask(id);
     }
+  });
+
+  document.getElementById("taskList")!.addEventListener("submit", (e) => {
+    const form = e.target as HTMLFormElement;
+    if (!form.hasAttribute("data-edit-task")) return;
+    e.preventDefault();
+    saveTaskEdit(form);
+  });
+
+  document.getElementById("taskList")!.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const form = (e.target as HTMLElement).closest<HTMLFormElement>("form[data-edit-task]");
+    if (!form) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancelEditTask(form.dataset.editTask ?? null);
   });
 
   document.getElementById("activeTask")!.addEventListener("click", () => {
@@ -1278,46 +1743,94 @@ function wireEvents(): void {
     }
     const action = target.closest<HTMLButtonElement>("[data-action]");
     if (!action) return;
-    if (action.dataset.action === "export") void exportData();
-    if (action.dataset.action === "clear") handleClearClick(action);
-    if (action.dataset.action === "mini") void openMini();
-    if (action.dataset.action === "test-sound") {
-      primeAudio();
-      chime();
-    }
-    if (action.dataset.action === "check-update") void checkForUpdate();
-    if (action.dataset.action === "install-update") void installUpdate();
-    if (action.dataset.action === "restart-update") void restartForUpdate();
+    const actionName = action.dataset.action;
+    if (actionName === "export-file") downloadBackup();
+    if (actionName === "copy-backup") void copyBackup();
+    if (actionName === "import") chooseImportFile();
+    if (actionName === "import-confirm") confirmImport();
+    if (actionName === "import-cancel") cancelImport();
+    if (actionName === "clear") handleClearClick(action);
+    if (actionName === "mini") void openMini();
+    if (actionName === "test-sound") testChime();
+    if (actionName === "preview-ambient") toggleAmbientPreview();
+    if (actionName === "test-notification") void testNotification();
+    if (actionName === "check-update") void checkForUpdate();
+    if (actionName === "install-update") void installUpdate();
+    if (actionName === "restart-update") void restartForUpdate();
   });
 
   document.getElementById("settingsBody")!.addEventListener("change", (e) => {
-    const input = e.target as HTMLInputElement;
-    if (input.dataset.toggle === "autoStartNext") toggleSetting("autoStartNext", input.checked);
-    if (input.dataset.toggle === "soundEnabled") toggleSetting("soundEnabled", input.checked);
+    const target = e.target as HTMLElement;
+
+    if (target instanceof HTMLInputElement && target.dataset.toggle) {
+      toggleSetting(target.dataset.toggle as ToggleSetting, target.checked);
+      return;
+    }
+
+    if (target instanceof HTMLSelectElement && target.dataset.select) {
+      selectSetting(target.dataset.select as SelectSetting, target.value);
+      return;
+    }
+
+    if (target instanceof HTMLInputElement && target.dataset.range) {
+      volumeSetting(target.dataset.range as VolumeSetting, Number(target.value));
+    }
+  });
+
+  document.getElementById("settingsBody")!.addEventListener("input", (e) => {
+    const target = e.target as HTMLElement;
+    if (!(target instanceof HTMLInputElement) || !target.dataset.range) return;
+    const output = document.getElementById(`${target.dataset.range}Out`);
+    if (output) output.textContent = `${target.value}%`;
+  });
+
+  document.getElementById("importFile")!.addEventListener("change", (e) => {
+    void handleImportFile(e.currentTarget as HTMLInputElement);
   });
 
   document.getElementById("resetSettings")!.addEventListener("click", () => {
+    ambientPreview = false;
+    pendingImport = null;
     update((d) => {
       d.settings = { ...DEFAULT_SETTINGS };
     });
     engine.applySettings(getData().settings);
     applyThemeMode(getData().settings.theme);
+    syncAmbientForState();
+    void refreshNotificationStatus();
   });
 
   document.addEventListener("keydown", (e) => {
     const target = e.target as HTMLElement;
-    if (target.matches("input, textarea, select")) return;
+
+    if (e.key === "Tab" && settingsOpen()) {
+      trapSettingsTab(e);
+      return;
+    }
+
+    if (e.key === "Escape") {
+      if (editingTaskId && target.closest("#taskList")) return;
+      if (settingsOpen()) {
+        e.preventDefault();
+        closeSettings();
+      }
+      return;
+    }
+
+    if (settingsOpen()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (target.matches("input, textarea, select, [contenteditable]")) return;
+
     if (e.code === "Space") {
+      if (target.closest("button, a")) return;
       e.preventDefault();
       primeAudio();
-      void ensureNotificationPermission();
+      maybeEnsureNotificationPermission();
       engine.toggle();
     } else if (e.key === "r" || e.key === "R") {
       engine.reset();
     } else if (e.key === "s" || e.key === "S") {
       engine.skip();
-    } else if (e.key === "Escape") {
-      closeSettings();
     }
   });
 }

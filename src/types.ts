@@ -2,6 +2,21 @@ export type Phase = "focus" | "shortBreak" | "longBreak";
 
 export type ThemeMode = "light" | "dark" | "system";
 
+export type ChimeSound = "marimba" | "bell" | "soft" | "bright";
+
+export type AmbientMode = "off" | "rain" | "ocean" | "wind" | "fireplace" | "brownNoise";
+
+export const CHIME_SOUNDS: readonly ChimeSound[] = ["marimba", "bell", "soft", "bright"];
+
+export const AMBIENT_MODES: readonly AmbientMode[] = [
+  "off",
+  "rain",
+  "ocean",
+  "wind",
+  "fireplace",
+  "brownNoise",
+];
+
 export interface Task {
   id: string;
   title: string;
@@ -28,6 +43,11 @@ export interface Settings {
   longBreakEvery: number;
   autoStartNext: boolean;
   soundEnabled: boolean;
+  notificationEnabled: boolean;
+  chimeSound: ChimeSound;
+  soundVolume: number;
+  ambientMode: AmbientMode;
+  ambientVolume: number;
   theme: ThemeMode;
 }
 
@@ -56,6 +76,11 @@ export const DEFAULT_SETTINGS: Settings = {
   longBreakEvery: 4,
   autoStartNext: false,
   soundEnabled: true,
+  notificationEnabled: true,
+  chimeSound: "marimba",
+  soundVolume: 80,
+  ambientMode: "off",
+  ambientVolume: 35,
   theme: "system",
 };
 

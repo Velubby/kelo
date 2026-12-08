@@ -27,6 +27,20 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+      - run: node scripts/check-versions.mjs
+
+      - name: Prepare release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $body = node scripts/release-notes.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $body | Out-File -FilePath release-notes.md -Encoding utf8
+          "body<<KELO_NOTES" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $body | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "KELO_NOTES" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -36,9 +50,21 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "Kelo v__VERSION__"
-          releaseBody: |
-            Download the installer below. Existing installs update in place from Settings > Updates.
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
+
+      - name: Upload SHA256 checksums
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = Get-ChildItem -Path src-tauri/target/release/bundle -Recurse -File -Include *.exe,*.msi
+          if (-not $files) { throw "No installer artifacts found to checksum." }
+          $lines = $files | Sort-Object Name | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          }
+          $lines | Out-File -FilePath SHA256SUMS.txt -Encoding utf8
+          gh release upload "${{ steps.notes.outputs.tag }}" SHA256SUMS.txt --clobber
