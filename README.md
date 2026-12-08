@@ -144,8 +144,9 @@ The Windows installers land in `src-tauri/target/release/bundle`:
 ## Releases and updates
 
 Pushing a `v*` tag (or running the **Release** workflow manually) builds the
-signed Windows installers and publishes a draft GitHub release with `latest.json`.
-Review the draft and publish it. The updater endpoint is:
+Windows installers and signed updater artifacts, then publishes a draft GitHub
+release with `latest.json`. Review the draft and publish it. The updater endpoint
+is:
 
 ```text
 https://github.com/Velubby/kelo/releases/latest/download/latest.json
@@ -178,7 +179,7 @@ Downloaded packages are verified against the public key embedded in
 ```text
 ├─ .github/workflows/
 │  ├─ ci.yml             # lint, test, build, cargo check
-│  └─ release.yml        # signed installers + draft GitHub release
+│  └─ release.yml        # installers, signed updater artifacts, draft release
 ├─ docs/                 # README screenshots
 ├─ design/               # visual explorations (open via the dev server)
 ├─ public/

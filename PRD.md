@@ -211,7 +211,7 @@ Lightweight, session-scoped tasks.
 
 ### F8 — Install and updates
 
-A signed Windows installer and an opt-in update path.
+A per-user Windows installer and an opt-in, signed update path.
 
 **Requirements**
 

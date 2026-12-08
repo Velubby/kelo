@@ -30,7 +30,7 @@ Daily desktop use (Windows first, cross-platform by nature), alongside real work
 
 ## Capabilities and Constraints
 
-v1 + Tier 3 desktop: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray, an always-on-top mini timer window, and Light / Night Sketch / System themes; seven mascot states; task list with pomodoro estimates; today / 7-day / monthly heatmap / per-task / all-time stats; chime + OS notification; settings; a signed per-user Windows installer and opt-in, signed in-app updates. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), fully local except an explicit update check. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations, custom palettes.
+v1 + Tier 3 desktop: configurable focus / short break / long break durations (defaults 25/5/15, long break every 4), start / pause / reset (abandon) / skip, Space shortcut, global `Ctrl+Shift+P`, window-title countdown, tray icon with menu and tooltip, close-to-tray, an always-on-top mini timer window, and Light / Night Sketch / System themes; seven mascot states; task list with pomodoro estimates; today / 7-day / monthly heatmap / per-task / all-time stats; chime + OS notification; settings; a per-user Windows installer and opt-in, signed in-app updates. Constraints: timestamp-based timer accuracy, reduced-motion support, i18n-ready copy (English v1), fully local except an explicit update check. Non-goals: website blocking, mobile, accounts/sync, ambient sounds, integrations, custom palettes.
 
 ## Brand Commitments
 
