@@ -192,7 +192,6 @@ Downloaded packages are verified against the public key embedded in
 │  └─ release.yml        # installers, signed updater artifacts, checksums, draft release
 ├─ scripts/              # version sync/set and changelog release-notes helpers
 ├─ docs/                 # README screenshots
-├─ design/               # visual explorations (open via the dev server)
 ├─ public/
 │  ├─ theme-boot.js      # pre-paint theme selection
 │  └─ tray.png           # tray icon
@@ -227,8 +226,6 @@ icon so it still reads at 16 px.
   release notes from the matching version section
 - [CONTRIBUTING.md](./CONTRIBUTING.md) — development setup and PR checklist
 - [SECURITY.md](./SECURITY.md) — supported versions and private vulnerability reporting
-- `design/style-exploration.html` and `design/mascot-states.html` — early visual
-  explorations; run `npm run dev` and open them in the browser
 
 ## Contributing
 
